@@ -410,4 +410,12 @@ export const en: Dict = {
   'runnable.reason.access': 'Lacks permitted pedestrian access along part of the route.',
   'runnable.reason.disconnected': 'No continuous pedestrian path found.',
   'runnable.reason.deviation': 'Pedestrian detour deviates too far from the bus route.',
+  'filter.distance': 'Distance',
+  'gpx.garminTitle': 'Garmin tips & notes',
+  'settings.sectionMap': 'Appearance & map',
+  'settings.sectionProgress': 'Progress & options',
+  'strip.newCourse': 'New course',
+  'strip.editingCourse': 'Editing {name}',
+  'legend.runnable': 'Runnable path',
+  'legend.deviation': 'Deviation > 50 m',
 };

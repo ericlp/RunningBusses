@@ -36,7 +36,10 @@ export function GpxActions({ course, onMessage, children }: { course: Course; on
           {t('courses.gpx')}
         </button>
       </div>
-      <p className="muted">{t('gpx.garminHelp')}</p>
+      <details className="gpx-help">
+        <summary>{t('gpx.garminTitle')}</summary>
+        <p className="muted">{t('gpx.garminHelp')}</p>
+      </details>
     </div>
   );
 }

@@ -37,7 +37,7 @@ try {
   assert.equal(await page.locator('.elevation-chart circle').getAttribute('cx'), '160', 'chart selection follows slider position');
   await page.waitForFunction((before) => window.__elevationMarkerPaints > before, markerPaints);
 
-  await page.getByRole('button', { name: 'Planera' }).click();
+  await page.getByRole('button', { name: 'Planera', exact: true }).click();
   await page.getByRole('button', { name: 'Skapa bana' }).click();
   await page.locator('.sheet .list button').first().click();
   await waitLegs(page, 1);

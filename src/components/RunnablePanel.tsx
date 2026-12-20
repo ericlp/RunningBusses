@@ -140,6 +140,7 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
           } else if (review) onOverlay(review);
         }}
       >
+        <Icon name="run" />
         {open ? t('runnable.hide') : t('runnable.show')}
       </button>
 

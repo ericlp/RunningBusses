@@ -4,6 +4,7 @@ import { formatDistance, type Leg } from '../domain/course';
 import type { Catalog, CatalogManifest } from '../domain/types';
 import { t } from '../i18n';
 import { loadElevationProfiles } from '../data/routeExtras';
+import { Icon } from './Icon';
 
 interface Props {
   id: string;
@@ -96,6 +97,7 @@ export function ElevationPanel({ id, title, legs, manifest, catalog, onPosition 
         if (next && !data && !loading && manifest && catalog) void load();
         if (!next) onPosition(null);
       }}>
+        <Icon name="elevation" />
         {open ? t('elevation.hide') : t('elevation.show')}
       </button>
       {open && (

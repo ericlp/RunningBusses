@@ -23,7 +23,7 @@ import { categoryLabel, formatKm, tagLabel } from '../domain/filter';
 import { lineLabel, t, tn } from '../i18n';
 import { badgeStyle } from '../domain/color';
 import type { Catalog, CatalogManifest, Line, LineMetadata } from '../domain/types';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ElevationPanel } from './ElevationPanel';
 import { RunnablePanel } from './RunnablePanel';
 import type { RunnableReview } from '../domain/runnable';
@@ -85,7 +85,12 @@ export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, man
             {t('courses.share')}
           </button>
         )}
-        {info.courseId && onCourseCard && <button className="chip" onClick={onCourseCard}>{t('courseCard.button')}</button>}
+        {info.courseId && onCourseCard && (
+          <button className="chip" onClick={onCourseCard}>
+            <Icon name="image" />
+            {t('courseCard.button')}
+          </button>
+        )}
       </div>
       <p className="via">{t('card.via', { stops: line.via.filter((_, i) => i % Math.ceil(line.via.length / 6) === 0).join(', ') })}</p>
       {manifest && catalog && (
@@ -161,7 +166,7 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
                 </span>
                 <span className="seq">
                   {c.legs.map((l, i) => (
-                    <span className="badge small" key={i}>
+                    <span className="badge small" key={i} style={l.kind === 'line' ? badgeStyle(l.line) : undefined}>
                       {legLabel(l)}
                     </span>
                   ))}
@@ -222,7 +227,10 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
                         <Icon name="share" />
                         {t('courses.share')}
                       </button>
-                      <button className="chip" onClick={() => onCourseCard(c)}>{t('courseCard.button')}</button>
+                      <button className="chip" onClick={() => onCourseCard(c)}>
+                        <Icon name="image" />
+                        {t('courseCard.button')}
+                      </button>
                     </GpxActions>
                   </div>
                   <div className="actions course-edit-actions" role="group" aria-label={t('courses.editActions')}>
@@ -300,15 +308,16 @@ export function BuilderStrip({ legs, onSave, onCancel, saving, canSave, editing,
           const gap = s.gaps.find((g) => g.afterIndex === i - 1);
           return (
             <div className="leg-wrap" key={i} role="listitem">
-              {gap && <span className="connector">↔ {formatDistance(gap.m)}</span>}
+              {gap && Math.round(gap.m) > 0 && <span className="connector">↔ {formatDistance(gap.m)}</span>}
               {editing && canSplitAt(legs, i) && (
                 <button className="chip split" onClick={() => onSplit(i)} aria-label={t('strip.splitAria', { label: legLabel(l) })}>
-                  ✂ {t('strip.split')}
+                  <Icon name="split" />
+                  {t('strip.split')}
                 </button>
               )}
               <div className="leg-card">
                 <span className="leg-top">
-                  <span className="badge small">{legLabel(l)}</span>
+                  <span className="badge small" style={l.kind === 'line' ? badgeStyle(l.line) : undefined}>{legLabel(l)}</span>
                   {i === 0 && canRemoveFirst(legs) && (
                     <button className="x" onClick={onRemoveFirst} aria-label={t('strip.removeFirst', { label: legLabel(l) })}>
                       ×
@@ -362,16 +371,19 @@ export function BuilderPanel({ options, routesReady, hasLegs, radiusM, onRadius,
     <div>
       <div className="actions">
         <button className="chip" onClick={onUndo} disabled={!hasLegs}>
+          <Icon name="undo" />
           {t('panel.undo')}
         </button>
         {canReverse && (
           <button className="chip" onClick={onReverse}>
-            ⇄ {t('panel.reverse')}
+            <Icon name="reverse" />
+            {t('panel.reverse')}
           </button>
         )}
         {hasLegs && (
           <button className="chip" onClick={() => setManualOpen((o) => !o)} aria-expanded={manualOpen}>
-            + {t('panel.manual')}
+            <Icon name="plus" />
+            {t('panel.manual')}
           </button>
         )}
         <button className="chip danger" onClick={onDiscard}>
@@ -397,7 +409,8 @@ export function BuilderPanel({ options, routesReady, hasLegs, radiusM, onRadius,
       {hasLegs && options.length > 0 && options[0].outside && <p>{t('panel.none', { radius: radiusM })}</p>}
       {canReverse && hasLegs && !options.some((o) => !o.outside) && (
         <button className="chip" onClick={onReverse}>
-          ⇄ {t('panel.reverseHint')}
+          <Icon name="reverse" />
+          {t('panel.reverseHint')}
         </button>
       )}
       <ul className="list">
@@ -407,7 +420,7 @@ export function BuilderPanel({ options, routesReady, hasLegs, radiusM, onRadius,
               <span className="badge" style={badgeStyle(o.line)}>{lineLabel(o.line)}</span>
               <span>
                 {o.reversed ? o.line.to : o.line.from} → {o.reversed ? o.line.from : o.line.to}
-                {o.gapM !== null && (
+                {o.gapM !== null && (o.outside || Math.round(o.gapM) > 0) && (
                   <>
                     <br />
                     <span className="sub">{t(o.outside ? 'panel.nearest' : 'panel.gap', { dist: formatDistance(o.gapM) })}</span>
@@ -438,14 +451,24 @@ interface SplitProps {
 
 /** Preview of a split: two new, not completed courses, each with its own name and total. */
 export function SplitDialog({ first, second, name1, name2, onName1, onName2, onConfirm, onCancel, saving }: SplitProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
   const parts = [
     { legs: first, name: name1, set: onName1, label: t('split.part1') },
     { legs: second, name: name2, set: onName2, label: t('split.part2') },
   ];
   return (
-    <div className="modal-back">
-      <div className="modal" role="dialog" aria-modal="true" aria-label={t('split.title')}>
-        <h2>{t('split.title')}</h2>
+    <div className="modal-back" onClick={onCancel}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t('split.title')} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{t('split.title')}</h2>
+          <button className="chip" aria-label={t('common.close')} onClick={onCancel}>
+            ×
+          </button>
+        </div>
         <p className="muted">{t('split.note')}</p>
         {parts.map((p) => {
           const s = courseStats(p.legs);
@@ -454,7 +477,7 @@ export function SplitDialog({ first, second, name1, name2, onName1, onName2, onC
               <input value={p.name} aria-label={t('split.nameAria', { label: p.label })} onChange={(e) => p.set(e.target.value)} />
               <div className="seq">
                 {p.legs.map((l, i) => (
-                  <span className="badge small" key={i}>
+                  <span className="badge small" key={i} style={l.kind === 'line' ? badgeStyle(l.line) : undefined}>
                     {legLabel(l)}
                   </span>
                 ))}

@@ -409,6 +409,14 @@ export const sv = {
   'runnable.reason.access': 'Saknar tillåten gångåtkomst längs delar av sträckan.',
   'runnable.reason.disconnected': 'Gångvägsnätet saknar sammanhängande koppling.',
   'runnable.reason.deviation': 'Omvägen avviker för långt från busslinjen.',
+  'filter.distance': 'Sträcka',
+  'gpx.garminTitle': 'Garmin-tips och begränsningar',
+  'settings.sectionMap': 'Utseende och karta',
+  'settings.sectionProgress': 'Framsteg och visning',
+  'strip.newCourse': 'Ny bana',
+  'strip.editingCourse': 'Redigerar {name}',
+  'legend.runnable': 'Löpbar väg',
+  'legend.deviation': 'Avvikelse > 50 m',
 } as const;
 
 export type Key = keyof typeof sv;

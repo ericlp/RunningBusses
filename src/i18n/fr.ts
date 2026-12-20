@@ -410,4 +410,12 @@ export const fr: Dict = {
   'runnable.reason.access': 'Accès piéton autorisé manquant sur une partie du trajet.',
   'runnable.reason.disconnected': 'Aucun chemin piéton continu trouvé.',
   'runnable.reason.deviation': 'Le détour piéton s’écarte trop de la ligne de bus.',
+  'filter.distance': 'Distance',
+  'gpx.garminTitle': 'Conseils Garmin et remarques',
+  'settings.sectionMap': 'Apparence et carte',
+  'settings.sectionProgress': 'Progression et options',
+  'strip.newCourse': 'Nouveau parcours',
+  'strip.editingCourse': 'Modification de {name}',
+  'legend.runnable': 'Chemin courable',
+  'legend.deviation': 'Écart > 50 m',
 };

@@ -808,10 +808,22 @@ export function App() {
   }, [mode, dataset, visible, selected, selectedKey, selectedCourse, courses, others, legs, options, filters, elevationPosition, runnableOverlay, soloCourse]);
 
   useEffect(() => {
-    if (selectedKey) document.querySelector('.list [aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    if (selectedKey) sheetRef.current?.querySelector('.sheet-body')?.scrollTo({ top: 0 });
   }, [selectedKey]);
 
+  useEffect(() => {
+    if (!completing && !naming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (naming) setNaming(false);
+      else if (completing) setCompleting(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [completing, naming]);
+
   const stats = courseStats(legs);
+  const realGaps = stats.gaps.filter((g) => Math.round(g.m) > 0);
   const avail = useMemo(() => (dataset ? facetAvailability(catalogue, filters, statusOf) : null), [dataset, catalogue, filters, statuses]);
   const pendingCategories = loader ? filters.categories.filter((c) => !loader.hasCategories([c])) : [];
   const retryData = () => {
@@ -820,12 +832,17 @@ export function App() {
   };
   const activeFilters = Number(!sameCategories(filters.categories, defaultFilters.categories)) + Number(filters.status !== defaultFilters.status) + filters.tags.length + Number(filters.minKm !== null || filters.maxKm !== null);
   const cardCourse = courses.find((course) => course.id === cardCourseId);
+  const buildTitle = draft?.editingId
+    ? t('strip.editingCourse', { name: draft.name.trim() || courses.find((c) => c.id === draft.editingId)?.name || t('course.baseName') })
+    : t('strip.newCourse');
 
   return (
-    <div className="app">
+    <div className={`app${mode === 'build' ? ' mode-build' : ''}`}>
       <header className="topbar" onClick={() => showSettings && setShowSettings(false)}>
         <h1>{t('app.title')}</h1>
-        {mode !== 'build' && (
+        {mode === 'build' ? (
+          <span className="mode-title">{buildTitle}</span>
+        ) : (
           <div className="segmented" role="group" aria-label={t('nav.mode')}>
             <button aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
               {t('nav.map')}
@@ -872,16 +889,31 @@ export function App() {
         ) : (
           <>
             <MapView layers={layers} markers={markers} stops={stops} tappable={tappable} fit={fit} onTap={onTap} />
-            {(lineColors === 'status' || (mode === 'plan' && selectedCourse)) && (
+            {(lineColors === 'status' || Boolean(runnableOverlay) || (mode === 'plan' && selectedCourse)) && (
               <div className="map-corner">
-                {lineColors === 'status' && (
+                {(lineColors === 'status' || Boolean(runnableOverlay)) && (
                   <div className="legend" aria-label={t('legend.aria')}>
-                    {(['NotPlanned', 'NotCompleted', 'Completed'] as const).map((s) => (
-                      <span key={s}>
-                        <i className={`l-${s}`} aria-hidden />
-                        {t(`routeStatus.${s}` as Key)}
-                      </span>
-                    ))}
+                    {lineColors === 'status' &&
+                      (['NotPlanned', 'NotCompleted', 'Completed'] as const).map((s) => (
+                        <span key={s}>
+                          <i className={`l-${s}`} aria-hidden />
+                          {t(`routeStatus.${s}` as Key)}
+                        </span>
+                      ))}
+                    {runnableOverlay && (
+                      <>
+                        <span>
+                          <i className="l-runnable" aria-hidden />
+                          {t('legend.runnable')}
+                        </span>
+                        {runnableOverlay.parts.some((p) => p.deviations.length > 0) && (
+                          <span>
+                            <i className="l-deviation" aria-hidden />
+                            {t('legend.deviation')}
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
                 {mode === 'plan' && selectedCourse && (
@@ -942,9 +974,14 @@ export function App() {
         )}
 
         {completing && (
-          <div className="modal-back">
-            <div className="modal" role="dialog" aria-modal="true" aria-label={completing.editOnly ? t('complete.editTitle') : t('complete.title')}>
-              <h2>{completing.editOnly ? t('complete.editTitle') : t('complete.title')}</h2>
+          <div className="modal-back" onClick={() => setCompleting(null)}>
+            <div className="modal" role="dialog" aria-modal="true" aria-label={completing.editOnly ? t('complete.editTitle') : t('complete.title')} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <h2>{completing.editOnly ? t('complete.editTitle') : t('complete.title')}</h2>
+                <button className="chip" aria-label={t('common.close')} onClick={() => setCompleting(null)}>
+                  ×
+                </button>
+              </div>
               <p className="muted">{completing.editOnly ? completing.course.name : t('confirm.complete', { name: completing.course.name })}</p>
               <label className="field">
                 <span>{t('complete.date')}</span>
@@ -995,9 +1032,14 @@ export function App() {
         )}
 
         {naming && draft && (
-          <div className="modal-back">
-            <div className="modal" role="dialog" aria-modal="true" aria-label={t('name.title')}>
-              <h2>{t('name.title')}</h2>
+          <div className="modal-back" onClick={() => setNaming(false)}>
+            <div className="modal" role="dialog" aria-modal="true" aria-label={t('name.title')} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <h2>{t('name.title')}</h2>
+                <button className="chip" aria-label={t('common.close')} onClick={() => setNaming(false)}>
+                  ×
+                </button>
+              </div>
               <label className="field">
                 <span>{t('strip.name')}</span>
                 <input
@@ -1109,33 +1151,36 @@ export function App() {
                     ))}
                     </div>
                   </div>
-                  <div className="field">
-                    <input
-                      inputMode="decimal"
-                      placeholder={t('filter.minKm')}
-                      aria-label={t('filter.minKmAria')}
-                      value={minKmInput}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setMinKmInput(raw);
-                        const parsed = parseKm(raw);
-                        if (parsed !== undefined) setFilters((f) => ({ ...f, minKm: parsed }));
-                      }}
-                      onBlur={() => setMinKmInput(filters.minKm === null ? '' : String(filters.minKm))}
-                    />
-                    <input
-                      inputMode="decimal"
-                      placeholder={t('filter.maxKm')}
-                      aria-label={t('filter.maxKmAria')}
-                      value={maxKmInput}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setMaxKmInput(raw);
-                        const parsed = parseKm(raw);
-                        if (parsed !== undefined) setFilters((f) => ({ ...f, maxKm: parsed }));
-                      }}
-                      onBlur={() => setMaxKmInput(filters.maxKm === null ? '' : String(filters.maxKm))}
-                    />
+                  <div className="filter-group" role="group" aria-label={t('filter.distance')}>
+                    <h3>{t('filter.distance')}</h3>
+                    <div className="field">
+                      <input
+                        inputMode="decimal"
+                        placeholder={t('filter.minKm')}
+                        aria-label={t('filter.minKmAria')}
+                        value={minKmInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setMinKmInput(raw);
+                          const parsed = parseKm(raw);
+                          if (parsed !== undefined) setFilters((f) => ({ ...f, minKm: parsed }));
+                        }}
+                        onBlur={() => setMinKmInput(filters.minKm === null ? '' : String(filters.minKm))}
+                      />
+                      <input
+                        inputMode="decimal"
+                        placeholder={t('filter.maxKm')}
+                        aria-label={t('filter.maxKmAria')}
+                        value={maxKmInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setMaxKmInput(raw);
+                          const parsed = parseKm(raw);
+                          if (parsed !== undefined) setFilters((f) => ({ ...f, maxKm: parsed }));
+                        }}
+                        onBlur={() => setMaxKmInput(filters.maxKm === null ? '' : String(filters.maxKm))}
+                      />
+                    </div>
                   </div>
                           </section>
         )}
@@ -1294,6 +1339,9 @@ export function App() {
                   <ul className="list">
                     {listed.map((l) => {
                       const st = statusOf(l.key);
+                      const statusLabel = st === 'Completed' ? t('list.completed') : st === 'NotCompleted' ? t('list.planned') : t('routeStatus.NotPlanned');
+                      const meta = [statusLabel, ...l.tags.map((tag) => tagLabel(tag))].filter(Boolean).join(' · ');
+                      const unloaded = !loader?.hasCategories([l.category]);
                       return (
                         <li key={l.key}>
                           <button onClick={() => pickLine(l)} aria-current={l.key === selectedKey}>
@@ -1301,8 +1349,8 @@ export function App() {
                             <span>
                               {l.from} → {l.to}
                               <br />
-                              {!loader?.hasCategories([l.category]) && <span className="sub">{t(dataState?.loading.includes(l.category) ? 'data.loading' : dataState?.failed.includes(l.category) ? 'data.unavailable' : 'data.notLoaded')} · </span>}
-                              <span className="sub"><span className={`dot dot-${st}`} aria-hidden />{[st === 'Completed' ? t('list.completed') : st === 'NotCompleted' ? t('list.planned') : '', ...l.tags.map((tag) => tagLabel(tag))].filter(Boolean).join(' · ')}</span>
+                              {unloaded && <span className="sub">{t(dataState?.loading.includes(l.category) ? 'data.loading' : dataState?.failed.includes(l.category) ? 'data.unavailable' : 'data.notLoaded')} · </span>}
+                              <span className="sub"><span className={`dot dot-${st}`} aria-hidden />{meta}</span>
                             </span>
                             <span className="km">{formatKm(l.lengthM)}</span>
                           </button>
@@ -1312,7 +1360,7 @@ export function App() {
                   </ul>
                 </>
               )}
-              {mode === 'build' && <p className="muted">{stats.gaps.length ? tn('panel.gaps', stats.gaps.length, { dist: formatDistance(stats.gapM) }) : t('panel.gapsNone')}</p>}
+              {mode === 'build' && <p className="muted">{realGaps.length ? tn('panel.gaps', realGaps.length, { dist: formatDistance(stats.gapM) }) : t('panel.gapsNone')}</p>}
             </div>
           </section>
         )}
@@ -1343,108 +1391,116 @@ export function App() {
                   ×
                 </button>
               </div>
-              <label className="field">
-                <span>{t('settings.language')}</span>
-                <select value={pref} onChange={(e) => setLangPref(e.target.value as LangPref)}>
-                  <option value="auto">{t('settings.auto')}</option>
-                  {LANGS.map((l) => (
-                    <option key={l} value={l}>
-                      {LANG_NAMES[l]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.theme')}</span>
-                <select value={theme} onChange={(e) => setTheme(e.target.value as ThemePref)}>
-                  {THEMES.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.theme${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.mapStyle')}</span>
-                <select value={mapStyle} onChange={(e) => setMapStyle(e.target.value as MapStyle)}>
-                  {MAP_STYLES.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.map${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.border')}</span>
-                <select value={border} onChange={(e) => setBorder(e.target.value as Border)}>
-                  {BORDERS.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.border${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.overlap')}</span>
-                <select value={overlap} onChange={(e) => setOverlap(e.target.value as Overlap)}>
-                  {OVERLAPS.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.overlap${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.lineColors')}</span>
-                <select value={lineColors} onChange={(e) => setLineColors(e.target.value as LineColors)}>
-                  {LINE_COLORS.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.colors${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('settings.panSpeed')}</span>
-                <select value={panSpeed} onChange={(e) => setPanSpeed(e.target.value as PanSpeed)}>
-                  {PAN_SPEEDS.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`settings.pan${v[0].toUpperCase()}${v.slice(1)}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="field" role="group" aria-label={t('settings.progress')}>
-                <span>{t('settings.progress')}</span>
-                <div className="chips">
-                  {CATEGORIES.map((c) => (
-                    <button key={c} className="chip check" aria-pressed={progressCategories.includes(c)} onClick={() => setProgressCategories((cur) => toggleProgressCategory(cur, c))}>
-                      {categoryLabel(c)}
-                    </button>
-                  ))}
+              <section className="settings-group first">
+                <h3>{t('settings.sectionMap')}</h3>
+                <label className="field">
+                  <span>{t('settings.language')}</span>
+                  <select value={pref} onChange={(e) => setLangPref(e.target.value as LangPref)}>
+                    <option value="auto">{t('settings.auto')}</option>
+                    {LANGS.map((l) => (
+                      <option key={l} value={l}>
+                        {LANG_NAMES[l]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.theme')}</span>
+                  <select value={theme} onChange={(e) => setTheme(e.target.value as ThemePref)}>
+                    {THEMES.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.theme${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.mapStyle')}</span>
+                  <select value={mapStyle} onChange={(e) => setMapStyle(e.target.value as MapStyle)}>
+                    {MAP_STYLES.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.map${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.border')}</span>
+                  <select value={border} onChange={(e) => setBorder(e.target.value as Border)}>
+                    {BORDERS.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.border${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.overlap')}</span>
+                  <select value={overlap} onChange={(e) => setOverlap(e.target.value as Overlap)}>
+                    {OVERLAPS.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.overlap${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.lineColors')}</span>
+                  <select value={lineColors} onChange={(e) => setLineColors(e.target.value as LineColors)}>
+                    {LINE_COLORS.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.colors${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t('settings.panSpeed')}</span>
+                  <select value={panSpeed} onChange={(e) => setPanSpeed(e.target.value as PanSpeed)}>
+                    {PAN_SPEEDS.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`settings.pan${v[0].toUpperCase()}${v.slice(1)}` as Key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </section>
+              <section className="settings-group">
+                <h3>{t('settings.sectionProgress')}</h3>
+                <div className="settings-progress" role="group" aria-label={t('settings.progress')}>
+                  <span className="settings-label">{t('settings.progress')}</span>
+                  <p className="muted">{t('settings.progressHelp')}</p>
+                  <div className="chips">
+                    {CATEGORIES.map((c) => (
+                      <button key={c} className="chip check" aria-pressed={progressCategories.includes(c)} onClick={() => setProgressCategories((cur) => toggleProgressCategory(cur, c))}>
+                        {categoryLabel(c)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <span className="muted">{t('settings.progressHelp')}</span>
-              </div>
-              <button className="chip check plain" aria-pressed={showLocation} onClick={() => setShowLocation(!showLocation)}>
-                {t('settings.location')}
-              </button>
-              <button
-                className="chip"
-                onClick={() => {
-                  setShowSettings(false);
-                  if (mode === 'build') return;
-                  setTour(true);
-                }}
-              >
-                {t('tour.start')}
-              </button>
+                <div className="settings-toggles">
+                  <button className="chip check plain" aria-pressed={showLocation} onClick={() => setShowLocation(!showLocation)}>
+                    {t('settings.location')}
+                  </button>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      setShowSettings(false);
+                      if (mode === 'build') return;
+                      setTour(true);
+                    }}
+                  >
+                    {t('tour.start')}
+                  </button>
+                </div>
+              </section>
               <BackupSection courses={courses} people={people} log={log} radiusM={radiusM} feedVersion={dataset.feedVersion} incoming={incoming} onConsumed={() => setIncoming(null)} onImported={openImported} onApply={applyImport} loadRecoveryCourses={async () => (await loadRecovery())?.courses ?? null} />
               {loader && dataState && (
-                <section aria-label={t('data.offlineTitle')}>
+                <section className="settings-group" aria-label={t('data.offlineTitle')}>
                   <h3>{t('data.offlineTitle')}</h3>
                   <p className="muted">{t('data.offlineHelp')}</p>
                   <p>{dataState.installed ? t(dataState.installed.release === dataState.manifest.release ? 'data.installed' : 'data.olderInstalled', { version: dataState.installed.feedVersion }) : t('data.notInstalled')}</p>
-                  <ul>{CATEGORIES.filter((c) => dataState.manifest.categories[c] !== undefined).map((c) => <li key={c}>{categoryLabel(c)}: {t(dataState.cached.includes(c) ? 'data.cached' : 'data.notCached')}</li>)}</ul>
+                  <ul className="offline-list">{CATEGORIES.filter((c) => dataState.manifest.categories[c] !== undefined).map((c) => <li key={c}><span>{categoryLabel(c)}</span><span className="muted">{t(dataState.cached.includes(c) ? 'data.cached' : 'data.notCached')}</span></li>)}</ul>
                   <button className="chip" disabled={dataState.installing || offline} onClick={() => void loader.installAll()}>
                     {t(dataState.installError ? 'load.retry' : dataState.installed && dataState.installed.release !== dataState.manifest.release ? 'data.refresh' : 'data.downloadAll')}
                   </button>

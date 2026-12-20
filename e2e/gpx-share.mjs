@@ -44,6 +44,7 @@ try {
     await page.reload();
     await page.getByRole('button', { name: 'Plan', exact: true }).click();
     await page.locator('.course-main').click();
+    await page.locator('.gpx-help summary').click();
     await page.getByText('For Garmin: export GPX', { exact: false }).waitFor();
     await page.getByText('Garmin may import only the first line', { exact: false }).waitFor();
     const sharing = page.getByRole('group', { name: 'Share and export course', exact: true });
