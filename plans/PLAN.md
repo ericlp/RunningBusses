@@ -207,8 +207,10 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 
 ## Future todos
 
-- [052 – Start run mode](052-start-run.md): todo, design agreed; needs Västtrafik API credentials to test.
+- [052 – Start run mode](052-start-run.md): paused indefinitely.
 - [048 – Västtrafik navigation to start](048-vasttrafik-navigation.md): shelved until a prefill link or the Planera Resa API (052) is available.
+- [083 – Self-hosted group edition](083-self-hosted-group-edition.md): umbrella plan for a parallel Docker + SQLite + passkey release, broken into [084](084-storage-adapter-and-server-skeleton.md) and [085](085-passkey-auth-and-runner-accounts.md).
+- [086 – Split a long route into two parts](086-split-route-into-parts.md): split a long bus/tram route at a runnable-reachable stop into two halves tracked in courses (works in both static and self-hosted modes).
 
 ## Cancelled plans
 

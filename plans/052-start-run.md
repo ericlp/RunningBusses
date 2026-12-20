@@ -1,6 +1,6 @@
 # 052 – Start run mode
 
-Status: todo, design agreed. Needs the user's own Västtrafik credentials to test against the real API.
+Status: paused indefinitely (keeping phone screen awake with interpolated bus positions is low value while running with a watch).
 
 Goal: from a course, "Start run" shows the user's position and the live positions of the buses on the course's lines, and alerts when any of those buses is within 100 m.
 
