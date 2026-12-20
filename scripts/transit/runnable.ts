@@ -182,7 +182,11 @@ function record(v: unknown): v is Record<string, unknown> {
 
 export function parseTrace(v: unknown): Trace {
   if (!record(v) || typeof v.shape !== 'string') throw new Error('Invalid Valhalla trace attributes');
-  return parseTraceParts(decodePolyline(v.shape), v.edges, v.matched_points);
+  const points =
+    v.matched_points === undefined && Array.isArray(v.edges)
+      ? v.edges.map((_, edge_index) => ({ type: 'matched', edge_index }))
+      : v.matched_points;
+  return parseTraceParts(decodePolyline(v.shape), v.edges, points);
 }
 
 function parseTraceParts(coordinates: Coordinates, edges: unknown, points: unknown): Trace {
@@ -259,12 +263,15 @@ export function validateCandidate(candidate: Candidate, tags: Map<number, WayTag
   ) {
     return { status: 'unavailable', reason: 'matching' };
   }
-  if (
-    !connector &&
-    (pathLengthM(trace.coordinates) > Math.max(1000, pathLengthM(reference) * 4) ||
-      reference.some((p) => distanceToPathM(p, trace.coordinates) > 2000))
-  ) {
-    return { status: 'unavailable', reason: 'deviation' };
+  if (!connector) {
+    const refLen = pathLengthM(reference);
+    const maxLen = Math.max(refLen * 1.4, refLen + 1500);
+    if (
+      pathLengthM(trace.coordinates) > maxLen ||
+      reference.some((p) => distanceToPathM(p, trace.coordinates) > 2000)
+    ) {
+      return { status: 'unavailable', reason: 'deviation' };
+    }
   }
   if (connector) {
     // Connector endpoints are validated within maxEndpointM of the actual route endpoints.
@@ -293,6 +300,86 @@ export function sampleTrace(reference: Coordinates, intervalM = 40): Coordinates
     }
   }
   return points;
+}
+
+/**
+ * Detects out-and-back spurs or sharp U-turns on a candidate guided segment.
+ * Used to ensure optional between-stop guidance never introduces highway-chasing double-backs.
+ */
+export function hasDoubleBack(coordinates: Coordinates): boolean {
+  if (coordinates.length < 3) return false;
+  const cumDist: number[] = [0];
+  for (let i = 1; i < coordinates.length; i++) {
+    cumDist.push(cumDist[i - 1] + coordinateDistanceM(coordinates[i - 1], coordinates[i]));
+  }
+  // Check for sharp U-turn between non-trivial consecutive bearings.
+  let prevVec: [number, number] | null = null;
+  const kx = 111320 * Math.cos((coordinates[0][1] * Math.PI) / 180);
+  const ky = 110540;
+  for (let i = 1; i < coordinates.length; i++) {
+    const dx = (coordinates[i][0] - coordinates[i - 1][0]) * kx;
+    const dy = (coordinates[i][1] - coordinates[i - 1][1]) * ky;
+    const len = Math.hypot(dx, dy);
+    if (len < 3) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    if (prevVec && prevVec[0] * ux + prevVec[1] * uy < -0.866) return true;
+    prevVec = [ux, uy];
+  }
+  // Check for lollipop/spur retracing: path travels >= 30 m and returns within 18 m of an earlier point.
+  for (let i = 0; i < coordinates.length; i++) {
+    for (let j = i + 2; j < coordinates.length; j++) {
+      const span = cumDist[j] - cumDist[i];
+      if (span < 30) continue;
+      if (span > 1200) break;
+      if (coordinateDistanceM(coordinates[i], coordinates[j]) <= 18) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Slices the bus reference polyline monotonically between two consecutive anchors.
+ */
+export function sliceReferenceBetween(
+  reference: Coordinates,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  startHintIdx = 0,
+): { segment: Coordinates; endIdx: number } {
+  const nearestFrom = (point: readonly [number, number], start: number): number => {
+    let best = start;
+    let bestDist = Infinity;
+    for (let i = start; i < reference.length; i++) {
+      const d = coordinateDistanceM(point, reference[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
+  };
+  const fromIdx = nearestFrom(from, Math.max(0, Math.min(startHintIdx, reference.length - 1)));
+  const toIdx = nearestFrom(to, fromIdx);
+  const segment = reference.slice(fromIdx, Math.max(fromIdx + 2, toIdx + 1));
+  return {
+    segment: segment.length >= 2 ? segment : [reference[fromIdx], reference[Math.min(reference.length - 1, fromIdx + 1)]],
+    endIdx: toIdx,
+  };
+}
+
+/** Finds the point on `refSeg` furthest from `candidate`, along with its distance in metres. */
+function maxDriftFromReference(refSeg: Coordinates, candidate: Coordinates): { point: [number, number]; distanceM: number } {
+  let bestDist = 0;
+  let bestPoint: [number, number] = refSeg[0];
+  for (const p of refSeg) {
+    const d = distanceToPathM(p, candidate);
+    if (d > bestDist) {
+      bestDist = d;
+      bestPoint = p;
+    }
+  }
+  return { point: bestPoint, distanceM: bestDist };
 }
 
 export class LocalPedestrianEngine implements PedestrianEngine {
@@ -332,13 +419,13 @@ export class LocalPedestrianEngine implements PedestrianEngine {
     },
   };
 
-  private async trace(coordinates: Coordinates): Promise<Trace | null> {
+  private async trace(coordinates: Coordinates, shapeMatch: 'map_snap' | 'walk_or_snap' = 'walk_or_snap'): Promise<Trace | null> {
     const value = await this.request('trace_attributes', {
       shape: coordinates.map(([lon, lat]) => ({ lon, lat })),
       costing: 'pedestrian',
       costing_options: this.options,
-      shape_match: 'map_snap',
-      trace_options: { search_radius: 50, breakage_distance: 2000 },
+      shape_match: shapeMatch,
+      trace_options: { search_radius: shapeMatch === 'walk_or_snap' ? 25 : 50, breakage_distance: 2000 },
       filters: {
         action: 'include',
         attributes: [
@@ -354,27 +441,31 @@ export class LocalPedestrianEngine implements PedestrianEngine {
         ],
       },
     });
-    return value === null ? null : parseTrace(value);
+    if (value === null || (record(value) && (value.shape === '' || (Array.isArray(value.edges) && value.edges.length === 0)))) {
+      return null;
+    }
+    try {
+      return parseTrace(value);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'Invalid Valhalla shape') return null;
+      throw e;
+    }
   }
 
   async route(from: [number, number], to: [number, number]): Promise<CandidateResult> {
     return this.routeThrough([from, to]);
   }
 
-  private async routeThrough(waypoints: Coordinates): Promise<CandidateResult> {
-    const locations = waypoints.map(([lon, lat], i) => ({
-      lon,
-      lat,
-      type: i === 0 || i === waypoints.length - 1 ? 'break' : 'through',
-      ...(i > 0 && i < waypoints.length - 1 ? { radius: 40 } : {}),
-    }));
+  private async routeShape(
+    locations: Array<{ lon: number; lat: number; type: 'break' | 'through' | 'via'; radius?: number }>,
+  ): Promise<Coordinates | null> {
     const value = await this.request('route', {
       locations,
       costing: 'pedestrian',
       costing_options: this.options,
       directions_options: { units: 'kilometers' },
     });
-    if (value === null) return { status: 'unavailable', reason: 'connection' };
+    if (value === null) return null;
     if (
       !record(value) ||
       !record(value.trip) ||
@@ -385,69 +476,108 @@ export class LocalPedestrianEngine implements PedestrianEngine {
     ) {
       throw new Error('Invalid Valhalla route');
     }
-    const shape = decodePolyline(value.trip.legs[0].shape);
-    const trace = await this.trace(sampleTrace(shape));
+    return decodePolyline(value.trip.legs[0].shape);
+  }
+
+  private async routeThrough(waypoints: Coordinates): Promise<CandidateResult> {
+    const locations = waypoints.map(([lon, lat], i) => ({
+      lon,
+      lat,
+      type: (i === 0 || i === waypoints.length - 1 ? 'break' : 'through') as 'break' | 'through',
+      ...(i > 0 && i < waypoints.length - 1 ? { radius: 40 } : {}),
+    }));
+    const shape = await this.routeShape(locations);
+    if (!shape) return { status: 'unavailable', reason: 'connection' };
+    const trace = await this.trace(shape, 'walk_or_snap');
     if (!trace) return { status: 'unavailable', reason: 'matching' };
     return { status: 'candidate', candidate: { trace, reference: [waypoints[0], waypoints.at(-1)!] } };
   }
 
-  async match(reference: Coordinates, stops?: Coordinates): Promise<CandidateResult> {
-    const samples = sampleTrace(reference);
-    if (samples.length > 16000) throw new Error('Route exceeds the bounded Valhalla trace limit');
-    const trace = await this.trace(samples);
-    if (!trace) return { status: 'unavailable', reason: 'matching' };
-    if (continuousTrace(trace)) return { status: 'candidate', candidate: { trace, reference } };
+  /**
+   * Routes a single inter-stop segment, optionally adding gentle walkable-street guidance
+   * when the direct pedestrian path drifts >150 m from the bus reference without introducing double-backs.
+   */
+  private async routeGuidedSegment(
+    from: [number, number],
+    to: [number, number],
+    refSeg: Coordinates,
+    fromRadius: number,
+    toRadius: number,
+  ): Promise<Coordinates | null> {
+    const direct = await this.routeShape([
+      { lon: from[0], lat: from[1], type: 'break', radius: fromRadius },
+      { lon: to[0], lat: to[1], type: 'break', radius: toRadius },
+    ]);
+    if (!direct) return null;
 
-    // Extract continuous matched edge runs (preserving their exact way_ids), splitting on jumps/discontinuities.
-    interface EdgeRun {
-      coordinates: Coordinates;
-      edges: MatchedEdge[];
-    }
-    const runs: EdgeRun[] = [];
-    let currentCoords: Coordinates = [];
-    let currentEdges: MatchedEdge[] = [];
-    let prevEnd = -1;
-    const flushRun = () => {
-      if (currentCoords.length >= 2 && currentEdges.length > 0) {
-        runs.push({ coordinates: currentCoords, edges: currentEdges });
-      }
-      currentCoords = [];
-      currentEdges = [];
-      prevEnd = -1;
-    };
+    let best = direct;
+    let drift = maxDriftFromReference(refSeg, best);
+    if (drift.distanceM <= 150) return best;
 
-    for (const edge of trace.edges) {
-      if (
-        edge.begin_shape_index < 0 ||
-        edge.end_shape_index <= edge.begin_shape_index ||
-        edge.end_shape_index >= trace.coordinates.length
-      ) {
-        return { status: 'unavailable', reason: 'disconnected' };
-      }
-      const seg = trace.coordinates.slice(edge.begin_shape_index, edge.end_shape_index + 1);
-      const contiguous =
-        currentCoords.length > 0 &&
-        edge.begin_shape_index === prevEnd &&
-        !edge.discontinuity &&
-        !edge.begin_discontinuity;
-      if (contiguous) {
-        const begin = currentCoords.length - 1;
-        currentCoords.push(...seg.slice(1));
-        currentEdges.push({ way_id: edge.way_id, begin_shape_index: begin, end_shape_index: currentCoords.length - 1 });
+    const refLen = pathLengthM(refSeg);
+    const maxGuidedLen = Math.max(refLen * 1.35, refLen + 250);
+    const guides: [number, number][] = [];
+
+    for (let pass = 0; pass < 2 && drift.distanceM > 150; pass++) {
+      const candidateGuide = drift.point;
+      if (guides.some((g) => coordinateDistanceM(g, candidateGuide) < 80)) break;
+
+      // Order guides along refSeg so Valhalla traverses them monotonically.
+      const nextGuides = [...guides, candidateGuide].sort((a, b) => {
+        const idxA = refSeg.reduce((bestI, p, idx) =>
+          coordinateDistanceM(p, a) < coordinateDistanceM(refSeg[bestI], a) ? idx : bestI, 0);
+        const idxB = refSeg.reduce((bestI, p, idx) =>
+          coordinateDistanceM(p, b) < coordinateDistanceM(refSeg[bestI], b) ? idx : bestI, 0);
+        return idxA - idxB;
+      });
+
+      const guided = await this.routeShape([
+        { lon: from[0], lat: from[1], type: 'break', radius: fromRadius },
+        ...nextGuides.map((g) => ({ lon: g[0], lat: g[1], type: 'through' as const, radius: 40 })),
+        { lon: to[0], lat: to[1], type: 'break', radius: toRadius },
+      ]);
+      if (!guided) break;
+
+      const touchesGuide = distanceToPathM(candidateGuide, guided) <= 60;
+      const reasonableLen = pathLengthM(guided) <= maxGuidedLen;
+      const nextDrift = maxDriftFromReference(refSeg, guided);
+      const improvesDrift = nextDrift.distanceM < drift.distanceM * 0.8;
+
+      if (touchesGuide && reasonableLen && improvesDrift && !hasDoubleBack(guided)) {
+        best = guided;
+        guides.push(candidateGuide);
+        drift = nextDrift;
       } else {
-        flushRun();
-        currentCoords = [...seg];
-        currentEdges = [{ way_id: edge.way_id, begin_shape_index: 0, end_shape_index: currentCoords.length - 1 }];
+        break;
       }
-      prevEnd = edge.end_shape_index;
-      if (edge.end_discontinuity) flushRun();
     }
-    flushRun();
-    if (!runs.length || runs.length > 20) return { status: 'unavailable', reason: 'disconnected' };
+    return best;
+  }
 
-    const coordinates: Coordinates = [...runs[0].coordinates];
-    const edges: MatchedEdge[] = [...runs[0].edges];
+  async match(reference: Coordinates, stops?: Coordinates): Promise<CandidateResult> {
+    if (reference.length < 2) return { status: 'unavailable', reason: 'matching' };
+    const start = reference[0];
+    const end = reference.at(-1)!;
+
+    // Build ordered anchors: Start -> intermediate stops (deduplicated) -> End.
+    const intermediates: [number, number][] = [];
+    if (stops && stops.length > 2) {
+      for (const stop of stops.slice(1, -1)) {
+        const prev = intermediates.length > 0 ? intermediates.at(-1)! : start;
+        if (coordinateDistanceM(prev, stop) < 25 || coordinateDistanceM(stop, end) < 25) continue;
+        intermediates.push(stop);
+      }
+    }
+    const anchors: [number, number][] = [start, ...intermediates, end];
+
+    const coordinates: Coordinates = [];
+    const edges: MatchedEdge[] = [];
     const appendTrace = (partCoords: Coordinates, partEdges: MatchedEdge[]) => {
+      if (coordinates.length === 0) {
+        coordinates.push(...partCoords);
+        edges.push(...partEdges);
+        return;
+      }
       const offset = coordinates.length - 1;
       coordinates.push(...partCoords.slice(1));
       for (const edge of partEdges) {
@@ -459,63 +589,53 @@ export class LocalPedestrianEngine implements PedestrianEngine {
       }
     };
 
-    const nearestRefIndex = (point: readonly [number, number]): number => {
-      let best = 0;
-      let bestDist = Infinity;
-      for (let idx = 0; idx < reference.length; idx++) {
-        const d = coordinateDistanceM(point, reference[idx]);
-        if (d < bestDist) {
-          bestDist = d;
-          best = idx;
-        }
-      }
-      return best;
-    };
+    let currentFrom = anchors[0];
+    let isFirst = true;
+    let refHintIdx = 0;
 
-    for (let i = 0; i < runs.length - 1; i++) {
-      const from = coordinates.at(-1)!;
-      const to = runs[i + 1].coordinates[0];
-      if (coordinateDistanceM(from, to) > 0.01) {
-        let detour: CandidateResult | null = null;
-        if (stops && stops.length > 0) {
-          const fromIdx = nearestRefIndex(from);
-          const toIdx = nearestRefIndex(to);
-          if (toIdx > fromIdx) {
-            const gapStops = stops.filter((stop) => {
-              const sIdx = nearestRefIndex(stop);
-              return (
-                sIdx > fromIdx &&
-                sIdx < toIdx &&
-                distanceToPathM(stop, runs[i].coordinates) > 50 &&
-                distanceToPathM(stop, runs[i + 1].coordinates) > 50
-              );
-            });
-            if (gapStops.length > 0 && gapStops.length <= 8) {
-              const anchored = await this.routeThrough([from, ...gapStops, to]);
-              if (
-                anchored.status === 'candidate' &&
-                continuousTrace(anchored.candidate.trace) &&
-                coordinateDistanceM(from, anchored.candidate.trace.coordinates[0]) <= 15 &&
-                coordinateDistanceM(anchored.candidate.trace.coordinates.at(-1)!, to) <= 15
-              ) {
-                detour = anchored;
-              }
-            }
-          }
-        }
-        if (!detour) detour = await this.route(from, to);
-        if (detour.status !== 'candidate') return detour;
-        const dTrace = detour.candidate.trace;
-        if (
-          !continuousTrace(dTrace) ||
-          coordinateDistanceM(from, dTrace.coordinates[0]) > 15 ||
-          coordinateDistanceM(dTrace.coordinates.at(-1)!, to) > 15
-        ) {
-          return { status: 'unavailable', reason: 'disconnected' };
-        }
-        appendTrace(dTrace.coordinates, dTrace.edges);
+    for (let i = 1; i < anchors.length; i++) {
+      const target = anchors[i];
+      const isLast = i === anchors.length - 1;
+      if (!isFirst && coordinateDistanceM(currentFrom, target) < 5) {
+        if (!isLast) continue;
       }
-      appendTrace(runs[i + 1].coordinates, runs[i + 1].edges);
+
+      const { segment: refSeg, endIdx } = sliceReferenceBetween(reference, currentFrom, target, refHintIdx);
+      const fromRadius = isFirst ? 35 : 0;
+      const toRadius = isLast ? 35 : 40;
+
+      const shape = await this.routeGuidedSegment(currentFrom, target, refSeg, fromRadius, toRadius);
+      if (!shape) {
+        // Intermediate stop is unreachable on the pedestrian network: skip it and continue to the next stop.
+        if (!isLast) continue;
+        return { status: 'unavailable', reason: 'connection' };
+      }
+      if (pathLengthM(shape) < 0.5) {
+        refHintIdx = endIdx;
+        if (!isLast) continue;
+        break;
+      }
+
+      const segTrace = await this.trace(shape, 'walk_or_snap');
+      if (!segTrace || !continuousTrace(segTrace)) {
+        if (!isLast) continue;
+        return { status: 'unavailable', reason: 'disconnected' };
+      }
+
+      // Ensure exact continuity with the previous segment's end coordinate.
+      if (!isFirst && coordinateDistanceM(currentFrom, segTrace.coordinates[0]) > 5) {
+        if (!isLast) continue;
+        return { status: 'unavailable', reason: 'disconnected' };
+      }
+
+      appendTrace(segTrace.coordinates, segTrace.edges);
+      currentFrom = coordinates.at(-1)!;
+      isFirst = false;
+      refHintIdx = endIdx;
+    }
+
+    if (coordinates.length < 2 || edges.length === 0) {
+      return { status: 'unavailable', reason: 'matching' };
     }
 
     const merged: Trace = {

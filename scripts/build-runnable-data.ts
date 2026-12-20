@@ -75,7 +75,7 @@ export async function buildRunnableData(
       readTags: (wayIds) => readWayTags(corridorPbf, wayIds),
       build: { osmHash, osmDate, engine: ENGINE_ID, policy: RUNNABLE_POLICY },
       configuredPairs,
-      candidateCacheDir: resolve(cacheDir, `candidates-${pedestrianHash}-v4`),
+      candidateCacheDir: resolve(cacheDir, `candidates-${pedestrianHash}-v6`),
       concurrency: 4,
     });
   });

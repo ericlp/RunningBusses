@@ -6,7 +6,10 @@ import {
   createRunnableSidecar,
   decodePolyline,
   enumerateConnectorPairs,
+  hasDoubleBack,
+  parseTrace,
   pedestrianWay,
+  sliceReferenceBetween,
   validateCandidate,
   type CandidateResult,
   type PedestrianEngine,
@@ -106,6 +109,69 @@ describe('trace continuity and candidate validation', () => {
       status: 'unavailable',
       reason: 'disconnected',
     });
+  });
+
+  it('accepts edge_walk traces without matched_points and enforces the 1.4x / +1.5 km length cap', () => {
+    const shortCoords: Coordinates = [[11.97, 57.7], [11.975, 57.7]];
+    const walked = parseTrace({
+      shape: encodePolyline6(shortCoords),
+      edges: [{ way_id: 100, begin_shape_index: 0, end_shape_index: 1 }],
+    });
+    expect(continuousTrace(walked)).toBe(true);
+
+    // ~4.85 km reference (sampled every 500 m so vertices are <1 km apart)
+    const ref: Coordinates = Array.from({ length: 11 }, (_, i) => [11.97 + i * 0.008, 57.7]);
+    // ~7.5 km detour (> 1.4x of ~4.85 km) should be rejected as deviation
+    const inflated: Coordinates = [
+      ...Array.from({ length: 6 }, (_, i) => [11.97 + i * 0.008, 57.7 + i * 0.005] as [number, number]),
+      ...Array.from({ length: 5 }, (_, i) => [12.01 + (i + 1) * 0.008, 57.725 - (i + 1) * 0.005] as [number, number]),
+    ];
+    const tags = new Map<number, WayTags>([[100, { highway: 'footway' }]]);
+    expect(validateCandidate({ trace: traceOf(inflated, 100), reference: ref }, tags)).toEqual({
+      status: 'unavailable',
+      reason: 'deviation',
+    });
+  });
+
+  it('detects out-and-back spurs and sharp U-turns while allowing normal turns', () => {
+    const smoothL: Coordinates = [
+      [11.97, 57.7],
+      [11.972, 57.7],
+      [11.972, 57.702],
+    ];
+    expect(hasDoubleBack(smoothL)).toBe(false);
+
+    const hairpin: Coordinates = [
+      [11.97, 57.7],
+      [11.971, 57.7],
+      [11.9701, 57.70001],
+    ];
+    expect(hasDoubleBack(hairpin)).toBe(true);
+
+    const spur: Coordinates = [
+      [11.97, 57.7],
+      [11.97, 57.7005],
+      [11.97015, 57.7005],
+      [11.9701, 57.70005],
+      [11.972, 57.7],
+    ];
+    expect(hasDoubleBack(spur)).toBe(true);
+  });
+
+  it('slices reference geometry monotonically between consecutive anchors', () => {
+    const loopRef: Coordinates = [
+      [11.97, 57.7],
+      [11.975, 57.7],
+      [11.975, 57.705],
+      [11.97, 57.705],
+      [11.97, 57.7],
+    ];
+    const first = sliceReferenceBetween(loopRef, loopRef[0], loopRef[2], 0);
+    expect(first.endIdx).toBe(2);
+    expect(first.segment).toEqual(loopRef.slice(0, 3));
+    const second = sliceReferenceBetween(loopRef, loopRef[2], loopRef[4], first.endIdx);
+    expect(second.endIdx).toBe(4);
+    expect(second.segment).toEqual(loopRef.slice(2, 5));
   });
 });
 

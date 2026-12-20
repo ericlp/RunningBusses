@@ -48,34 +48,34 @@
   },
   "runnable": {
     "stadsbuss": {
-      "file": "extras/runnable/stadsbuss.703cf51ba6fcb44f11c8105d6f799196657c86e2ffffc0813f67f9240b61b0b4.json",
-      "hash": "703cf51ba6fcb44f11c8105d6f799196657c86e2ffffc0813f67f9240b61b0b4",
+      "file": "extras/runnable/stadsbuss.ab876a8f6aa36dd731de8a002dcc50ff7d59b3f0135e31c37eecf9dc27770467.json",
+      "hash": "ab876a8f6aa36dd731de8a002dcc50ff7d59b3f0135e31c37eecf9dc27770467",
       "count": 102,
-      "bytes": 1284675
+      "bytes": 1511173
     },
     "stombuss": {
-      "file": "extras/runnable/stombuss.1643115cb620ed98750741215e94f3f47aeb0d1924e1177b26cdd2838306e1d2.json",
-      "hash": "1643115cb620ed98750741215e94f3f47aeb0d1924e1177b26cdd2838306e1d2",
+      "file": "extras/runnable/stombuss.d9a684e9cf4872ed9c9221d1f11d448976210ac2edea31125738c7d375569e18.json",
+      "hash": "d9a684e9cf4872ed9c9221d1f11d448976210ac2edea31125738c7d375569e18",
       "count": 10,
-      "bytes": 222058
+      "bytes": 298833
     },
     "express": {
-      "file": "extras/runnable/express.8f175ef2521a09ec6a135668d479a53ed86ed77128e69435024b97bc87c09d38.json",
-      "hash": "8f175ef2521a09ec6a135668d479a53ed86ed77128e69435024b97bc87c09d38",
+      "file": "extras/runnable/express.ce21df74021d0552a4b3acc7e5741e858735146a4ab9e144e6bc724cf9598ff4.json",
+      "hash": "ce21df74021d0552a4b3acc7e5741e858735146a4ab9e144e6bc724cf9598ff4",
       "count": 22,
-      "bytes": 3562
+      "bytes": 1284409
     },
     "industri": {
-      "file": "extras/runnable/industri.c4faa4870c7af94ca98d6004bd981000266cdd17765cad738277bcc8c4a622ba.json",
-      "hash": "c4faa4870c7af94ca98d6004bd981000266cdd17765cad738277bcc8c4a622ba",
+      "file": "extras/runnable/industri.626cba42d12d6d91184a146462416e9c508d1f7c9a3779e9965072b2f465e13a.json",
+      "hash": "626cba42d12d6d91184a146462416e9c508d1f7c9a3779e9965072b2f465e13a",
       "count": 68,
-      "bytes": 570091
+      "bytes": 1671239
     },
     "tram": {
-      "file": "extras/runnable/tram.5a5fc4e8f2da4249597583b56e4605b4721decdfc586da5c6e8c8b129e02b910.json",
-      "hash": "5a5fc4e8f2da4249597583b56e4605b4721decdfc586da5c6e8c8b129e02b910",
+      "file": "extras/runnable/tram.e4adc0fdb1bc06d5e96dea317c77e25efbbae7600616c8ac77ff9a58d64cd776.json",
+      "hash": "e4adc0fdb1bc06d5e96dea317c77e25efbbae7600616c8ac77ff9a58d64cd776",
       "count": 28,
-      "bytes": 444148
+      "bytes": 835138
     }
   }
 }
