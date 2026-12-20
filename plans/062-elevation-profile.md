@@ -1,6 +1,6 @@
 # 062 – Elevation profile
 
-Status: implementation in progress. The pure profile model, validation, exact snapshot matching, course assembly, elevation summaries, on-demand sidecar loading and public Copernicus COG sampler are implemented. The user chose Copernicus GLO-30 Public because Geotorget access was unavailable. Sidecar UI and e2e remain pending.
+Status: done. Elevation profiles for lines and courses use Copernicus DEM GLO-30 Public; Geotorget is not used. The pure profile model, validation, exact snapshot matching, course assembly, elevation summaries, on-demand sidecar loading, public Copernicus COG sampler, UI and e2e journey are implemented.
 
 Goal: an x/y chart of altitude against distance for a selected line and for a whole course, with total climb and descent, so the group can see how hilly a course is before choosing it.
 
