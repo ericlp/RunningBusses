@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serveFixture } from './data-fixture.mjs';
+import { baseUrl } from './setup.mjs';
 
 const dataset = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const city = dataset.lines.find((l) => l.key === '59');
@@ -46,7 +47,7 @@ try {
     await serveFixture(context, fixture);
     await context.route('https://tile.openstreetmap.org/**', (route) => route.abort());
     await page.addInitScript(() => localStorage.setItem('rb.panSpeed', 'off'));
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForSelector('.list button');
     ok(await page.locator('.list button').count() === 1, `${width}px: default remains city buses`);
     await page.click('button.tool:has-text("Filter")');

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext } from './setup.mjs';
 const b = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const mk = async (perm) => {
@@ -9,7 +9,7 @@ const mk = async (perm) => {
   return { ctx, p, checkErrors: checkPageErrors(p) };
 };
 const A = await mk(true);
-await A.p.goto('http://localhost:4173/'); await A.p.waitForSelector('.badge');
+await A.p.goto(baseUrl); await A.p.waitForSelector('.badge');
 await A.p.click('text=Planera'); await A.p.click('text=Skapa bana');
 await A.p.click('.sheet .list button >> nth=0');
 await A.p.click('.strip >> text=Spara'); await A.p.click('.modal .primary'); await A.p.waitForSelector('.course');
@@ -41,7 +41,7 @@ await B.p.click('button:text-is("Avbryt")');
 
 // a broken link only shows a message
 const C = await mk(false);
-await C.p.goto('http://localhost:4173/#sync=zbroken'); await C.p.waitForSelector('[role=status]');
+await C.p.goto(`${baseUrl}#sync=zbroken`); await C.p.waitForSelector('[role=status]');
 ok((await C.p.locator('[role=status]').innerText()).includes('trasig'), 'broken link explained');
 A.checkErrors(); B.checkErrors(); C.checkErrors();
 await b.close(); process.exitCode = fails ? 1 : 0;

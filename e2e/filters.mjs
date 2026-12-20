@@ -1,12 +1,12 @@
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext } from './setup.mjs';
 const b = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const context = await b.newContext({ locale: 'sv-SE', viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
 await prepareContext(context);
 const p = await context.newPage();
 const checkErrors = checkPageErrors(p);
-await p.goto('http://localhost:4173/'); await p.waitForSelector('.badge');
+await p.goto(baseUrl); await p.waitForSelector('.badge');
 const count = async () => Number(((await p.locator('body').innerText()).match(/(\d+) av \d+ linjer/) ?? [])[1] ?? -1);
 await p.click('button.tool:has-text("Filter")');
 const chip = (name) => p.locator(`.filter-panel .chip:text-is("${name}")`);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readStored } from './data-fixture.mjs';
-import { checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -11,7 +11,7 @@ try {
     const page = await context.newPage();
     const checkErrors = checkPageErrors(page);
     page.on('dialog', (dialog) => dialog.accept());
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.getByRole('button', { name: 'Plan', exact: true }).click();
     await page.getByRole('button', { name: 'Create course', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: /Manual leg$/ }).count(), 0, 'a manual leg cannot start a course');

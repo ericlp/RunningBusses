@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { baseUrl } from './setup.mjs';
 
 const manifest = JSON.parse(readFileSync('public/data/catalog-manifest.json', 'utf8'));
 const defaultFiles = ['catalog-manifest.json', manifest.catalog.file, manifest.categories.stadsbuss.file];
@@ -17,12 +18,12 @@ const report = {
 };
 assert(defaultFiles.reduce((sum, f) => sum + size(f).gzip, 0) <= size('lines.json').gzip * 0.1);
 const browser = await chromium.launch();
-const url = 'http://localhost:4173/';
+const url = baseUrl;
 
 async function setup(baseline) {
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, locale: 'en-GB', serviceWorkers: 'block' });
   await context.route('https://tile.openstreetmap.org/**', (route) => route.abort());
-  if (baseline) await context.route(/^http:\/\/localhost:4173\/$/, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Monolith loading baseline</title>' }));
+  if (baseline) await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Monolith loading baseline</title>' }));
   await context.addInitScript(() => {
     localStorage.setItem('rb.panSpeed', 'off');
     window.routeMeasurements = { parse: [], reads: [] };

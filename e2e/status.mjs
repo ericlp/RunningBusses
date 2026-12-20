@@ -1,12 +1,12 @@
 import { chromium } from 'playwright';
-import { prepareContext } from './setup.mjs';
+import { baseUrl, prepareContext } from './setup.mjs';
 const b = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const ctx = await b.newContext({ locale: 'sv-SE', viewport: { width: 360, height: 740 }, serviceWorkers: 'block' });
 await prepareContext(ctx);
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-await p.goto('http://localhost:4173/'); await p.waitForSelector('.badge');
+await p.goto(baseUrl); await p.waitForSelector('.badge');
 ok(await p.locator('.legend').count() === 1, 'legend shown in by-status mode');
 ok((await p.locator('.legend span').count()) === 3, 'legend has three statuses');
 const colours = await p.evaluate(() => ['unplanned', 'planned', 'done'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--status-${n}`).trim()));
@@ -18,7 +18,7 @@ await p.click('text=Planera'); await p.click('text=Skapa bana');
 await p.click('.sheet .list button >> nth=0');
 await p.click('.strip >> text=Spara'); await p.fill('.modal input', 'Statusbana'); await p.click('.modal .primary');
 await p.waitForSelector('.course');
-await p.goto('http://localhost:4173/'); await p.waitForSelector('.badge');
+await p.goto(baseUrl); await p.waitForSelector('.badge');
 const dot = (cls) => p.locator(`.list .${cls}`).first().evaluate((e) => getComputedStyle(e).backgroundColor);
 ok((await dot('dot-NotCompleted')) !== (await dot('dot-NotPlanned')), 'planned and unplanned dots differ');
 

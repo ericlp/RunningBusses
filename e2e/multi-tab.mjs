@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readStored } from './data-fixture.mjs';
-import { checkPageErrors, createCourse, prepareContext, waitLegs } from './setup.mjs';
+import { baseUrl, checkPageErrors, createCourse, prepareContext, waitLegs } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -11,7 +11,7 @@ try {
     const first = await context.newPage();
     const second = await context.newPage();
     const errors = [checkPageErrors(first), checkPageErrors(second)];
-    await first.goto('http://localhost:4173/');
+    await first.goto(baseUrl);
     await createCourse(first, 'Original');
     await first.waitForFunction(async () => {
       const db = await new Promise((resolve) => {
@@ -27,7 +27,7 @@ try {
       return draft === null;
     });
     const before = await readStored(first, 'courses');
-    await second.goto('http://localhost:4173/#mode=plan');
+    await second.goto(`${baseUrl}#mode=plan`);
     await second.locator('.course').waitFor();
     const revision = await readStored(first, 'user.revision');
     assert.deepEqual(await readStored(second, 'user.revision'), revision, 'opening a tab does not write the draft');

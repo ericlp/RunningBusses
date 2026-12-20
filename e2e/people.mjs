@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { prepareContext } from './setup.mjs';
+import { baseUrl, prepareContext } from './setup.mjs';
 const b = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const ctx = await b.newContext({ locale: 'sv-SE', viewport: { width: 360, height: 740 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
@@ -7,7 +7,7 @@ await prepareContext(ctx);
 const p = await ctx.newPage();
 const open = async () => { if ((await p.locator('.details').count()) === 0) await p.locator('.course-main').first().click(); };
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-await p.goto('http://localhost:4173/'); await p.waitForSelector('.badge');
+await p.goto(baseUrl); await p.waitForSelector('.badge');
 await p.click('text=Planera'); await p.click('text=Skapa bana');
 await p.click('.sheet .list button >> nth=0');
 await p.click('.strip >> text=Spara'); await p.fill('.modal input', 'Testbana'); await p.click('.modal .primary');

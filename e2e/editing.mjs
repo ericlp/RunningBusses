@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
 const b = await chromium.launch();
 const errs = [];
 let bad = 0;
@@ -11,7 +11,7 @@ for (const [name, vp] of [['phone', { width: 360, height: 740 }], ['desktop', { 
   const checkErrors = checkPageErrors(p);
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('dialog', (d) => d.accept());
-  await p.goto('http://localhost:4173/');
+  await p.goto(baseUrl);
   await p.waitForSelector('.list button');
   await p.click('text=Planera');
   await p.click('text=Skapa bana');

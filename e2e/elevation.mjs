@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
-import { checkPageErrors, fixture, prepareContext, waitLegs } from './setup.mjs';
+import { baseUrl, checkPageErrors, fixture, prepareContext, waitLegs } from './setup.mjs';
 
 const browser = await chromium.launch();
-const baseURL = `http://localhost:${process.env.E2E_PORT ?? '4173'}`;
+const baseURL = baseUrl.replace(/\/$/, '');
 try {
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, locale: 'sv-SE', serviceWorkers: 'block' });
   await prepareContext(context, fixture, { elevation: true });

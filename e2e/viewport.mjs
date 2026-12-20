@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { checkPageErrors, fixture, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, fixture, prepareContext } from './setup.mjs';
 
 const farColor = '#f12345';
 const far = { ...fixture.lines.find((line) => line.key === '62'), category: 'tram', color: farColor };
@@ -21,7 +21,7 @@ try {
     });
     const page = await context.newPage();
     const checkErrors = checkPageErrors(page);
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForFunction(() => document.querySelectorAll('.sheet .list button').length === 2 && !document.querySelector('.data-status'));
     await page.waitForFunction(() => window.routeStrokes.includes('#7b93a3'));
     assert.equal(await page.evaluate((color) => window.routeStrokes.includes(color), farColor), false, 'offscreen geometry must not be painted at the initial city viewport');

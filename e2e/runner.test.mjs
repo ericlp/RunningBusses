@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { journeys, options, runBatch } from './run.mjs';
+import { resolveBaseUrl } from './setup.mjs';
 import { spawnSync } from 'node:child_process';
 
 describe('browser journey runner', () => {
@@ -49,5 +50,12 @@ describe('browser journey runner', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Use --workers=1..4');
     expect(result.stdout).not.toContain('Running');
+  });
+
+  it('resolves journey base URLs from E2E_URL, E2E_PORT, or the default preview port', () => {
+    expect(resolveBaseUrl({})).toBe('http://localhost:4173/');
+    expect(resolveBaseUrl({ E2E_PORT: '51234' })).toBe('http://localhost:51234/');
+    expect(resolveBaseUrl({ E2E_URL: 'http://127.0.0.1:45678' })).toBe('http://127.0.0.1:45678/');
+    expect(resolveBaseUrl({ E2E_URL: 'http://127.0.0.1:45678/', E2E_PORT: '51234' })).toBe('http://127.0.0.1:45678/');
   });
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { readStored, serveFixture } from './data-fixture.mjs';
+import { baseUrl } from './setup.mjs';
 
 const dataset = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const city = dataset.lines.find((l) => l.key === '59');
@@ -25,7 +26,7 @@ try {
     page.on('pageerror', (error) => errors.push(error.message));
     const requests = [];
     page.on('request', (request) => { if (request.url().includes('/data/')) requests.push(request.url()); });
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForSelector('.list button');
     assert.equal(await page.locator('.list button').count(), 1);
     assert(!requests.some((url) => url.includes('categories/ferry.')), 'Default visit must not load ferries');

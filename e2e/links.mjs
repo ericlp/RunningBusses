@@ -1,12 +1,12 @@
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext } from './setup.mjs';
 const b = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const ctx = await b.newContext({ locale: 'sv-SE', viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
 await prepareContext(ctx);
 const p = await ctx.newPage();
 const checks = [checkPageErrors(p)];
-await p.goto('http://localhost:4173/'); await p.waitForSelector('.badge');
+await p.goto(baseUrl); await p.waitForSelector('.badge');
 
 // filters persist across a reload
 await p.click('button.tool:has-text("Filter")');
@@ -37,7 +37,7 @@ await p3.goto(p.url()); await p3.waitForSelector('.sheet');
 ok((await p3.locator('button[aria-pressed="true"]:has-text("Planera")').count()) === 1, 'plan link opens in plan mode');
 
 // a link pasted into an open tab only changes the hash
-await p.goto('http://localhost:4173/#mode=browse'); await p.waitForSelector('.badge');
+await p.goto(`${baseUrl}#mode=browse`); await p.waitForSelector('.badge');
 await p.evaluate(() => { location.hash = 'line=34'; });
 await p.waitForFunction(() => document.querySelector('.line-card .name')?.textContent.includes('Hjuvik'));
 ok(/Hjuvik/.test(await p.locator('.sheet').innerText()), 'hash change in an open tab selects the line');
@@ -45,7 +45,7 @@ ok(/Hjuvik/.test(await p.locator('.sheet').innerText()), 'hash change in an open
 // Back returns to the previous selection
 const back = await ctx.newPage();
 checks.push(checkPageErrors(back));
-await back.goto('http://localhost:4173/'); await back.waitForSelector('.badge');
+await back.goto(baseUrl); await back.waitForSelector('.badge');
 const rows = back.locator('.sheet .list button');
 await rows.nth(0).click(); await back.waitForSelector('.line-card');
 const first = back.url().split('#')[1];

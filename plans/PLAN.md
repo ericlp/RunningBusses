@@ -201,6 +201,7 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 - [078 - Actionable monthly refresh review](078-transit-refresh-review.md): structured route evidence, failure artifacts, owner notification and explicit removal-review actions.
 - [079 - Exclude temporary replacement buses](079-exclude-replacement-buses.md): replacement-service exclusions take precedence over public classification; existing saved snapshots and ordinary same-number routes remain.
 - [080 - Disable `other-bus` import](080-disable-other-bus-import.md): skip `other-bus` routes at GTFS import time via `config/lines.json` (`includeOtherBuses: false`) while preserving Gothenburg categories, ferries, and existing app support.
+- [081 - Ephemeral port for browser journeys](081-e2e-ephemeral-port.md): bind `vite preview` on `127.0.0.1:0` in `e2e/run.mjs` and pass `E2E_URL`/`E2E_PORT` to journeys so parallel worktrees and local previews never collide on port 4173.
 
 ## Future todos
 

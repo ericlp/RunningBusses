@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serveFixture, writeStored } from './data-fixture.mjs';
+import { baseUrl } from './setup.mjs';
 
 const original = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const line = original.lines.find((l) => l.key === '59');
@@ -37,7 +38,7 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForSelector('.list button');
     await writeStored(page, [['courses', [{ ...course, status, pinned: status !== 'Completed', completedAt: status === 'Completed' ? course.completedAt : null }]]]);
     await page.reload();

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { serveFixture } from './data-fixture.mjs';
 
+export function resolveBaseUrl(env = process.env) {
+  const raw = env.E2E_URL ?? `http://localhost:${env.E2E_PORT ?? '4173'}/`;
+  return raw.endsWith('/') ? raw : `${raw}/`;
+}
+
+export const baseUrl = resolveBaseUrl();
+
 const line = (key, number, category, from, to, a, b, lengthM) => ({
   key, number, label: number, category, tags: [], from, to, via: [from, to],
   coordinates: [a, b], viaAt: [a, b], lengthM,

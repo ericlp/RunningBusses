@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -14,7 +14,7 @@ try {
     await prepareContext(context);
     const page = await context.newPage();
     const checkErrors = checkPageErrors(page);
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForSelector('.badge');
     assert.equal(await page.locator('html').getAttribute('lang'), language);
     assert.equal(await page.title(), title);

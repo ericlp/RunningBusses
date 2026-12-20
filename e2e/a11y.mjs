@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
-import { checkPageErrors, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext } from './setup.mjs';
 
-const URL = process.env.E2E_URL ?? 'http://localhost:4173/';
+const URL = baseUrl;
 const b = await chromium.launch();
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

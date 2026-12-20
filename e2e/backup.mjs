@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { readStored } from './data-fixture.mjs';
-import { checkPageErrors, createCourse, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, createCourse, prepareContext } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -11,7 +11,7 @@ try {
   const page = await context.newPage();
   const checkErrors = checkPageErrors(page);
   page.on('dialog', (dialog) => dialog.accept());
-  await page.goto('http://localhost:4173/');
+  await page.goto(baseUrl);
   await createCourse(page);
   const original = await readStored(page, 'courses');
   await page.click('[aria-label="Inställningar"]');

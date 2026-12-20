@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { readStored, serveFixture, splitFixture, writeStored } from './data-fixture.mjs';
+import { baseUrl } from './setup.mjs';
 
 const original = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const city = original.lines.find((l) => l.key === '59');
@@ -21,7 +22,7 @@ const tram = original.lines.find((l) => l.category === 'tram');
 const fixture = { ...original, lines: [city, regional, tram] };
 const categories = ['stadsbuss', 'stombuss', 'express', 'industri', 'other-bus', 'tram', 'ferry'];
 const browser = await chromium.launch();
-const url = 'http://localhost:4173/';
+const url = baseUrl;
 const course = (id, lines, extra = {}) => ({
   id, name: id, status: 'NotCompleted', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', completedAt: null,
   legs: lines.map((line) => ({ kind: 'line', line, reversed: false })), ...extra,

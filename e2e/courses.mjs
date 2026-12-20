@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { readStored } from './data-fixture.mjs';
-import { checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
+import { baseUrl, checkPageErrors, prepareContext, waitLegs } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -12,7 +12,7 @@ try {
     const page = await context.newPage();
     const checkErrors = checkPageErrors(page);
     await page.clock.install();
-    await page.goto('http://localhost:4173/');
+    await page.goto(baseUrl);
     await page.waitForSelector('.list button');
     await page.click('text=Planera');
     await page.click('text=Skapa bana');

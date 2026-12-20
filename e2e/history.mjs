@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readStored } from './data-fixture.mjs';
-import { checkPageErrors, createCourse, prepareContext } from './setup.mjs';
+import { baseUrl, checkPageErrors, createCourse, prepareContext } from './setup.mjs';
 
 const browser = await chromium.launch();
 try {
@@ -11,7 +11,7 @@ try {
   const checkErrors = checkPageErrors(page);
   page.on('dialog', (dialog) => dialog.accept());
   await page.clock.install();
-  await page.goto('http://localhost:4173/');
+  await page.goto(baseUrl);
   await createCourse(page, 'Loggbana');
   const open = async () => {
     if (await page.locator('.course-main').getAttribute('aria-pressed') !== 'true') await page.locator('.course-main').click();
@@ -34,7 +34,7 @@ try {
   const history = await readStored(page, 'log');
   assert.deepEqual(history.map((entry) => entry.kind).sort(), ['completed', 'uncompleted']);
 
-  await page.goto('http://localhost:4173/');
+  await page.goto(baseUrl);
   await page.waitForSelector('.badge');
   await page.click('.list li:has-text("Planerad") button');
   await page.waitForSelector('.line-card');
