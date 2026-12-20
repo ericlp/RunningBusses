@@ -23,6 +23,14 @@ packages.
   runnable-GPX work: use the official feature and its dedicated daemon storage,
   not a host Docker socket mount. This requires a privileged outer container;
   it is not a security sandbox for untrusted repositories.
+- Install bubblewrap, slirp4netns, util-linux and iptables for Copilot terminal
+  sandboxing with private networking. Rebuild the development container after
+  changing these image dependencies (VS Code: **Dev Containers: Rebuild
+  Container**); reopening an existing container does not install them.
+  Sandboxing also requires read/write access to `/dev/net/tun` and working
+  unprivileged user/network namespaces. These depend on the container runtime
+  and host policy; installing packages alone cannot guarantee sandbox support.
+  Do not disable host AppArmor or add further privileges to bypass a failure.
 - Reserve 1 GB of shared memory for Chromium and forward Vite ports 5173/4173.
   Do not start a server automatically: the browser runner owns its preview
   lifecycle, and port 4173 must be free.
@@ -62,3 +70,12 @@ packages.
   parallel keyboard-zoom race in the history journey. Both were fixed without
   changing production application behavior or weakening browser assertions.
 - The runnable-GPX implementation remains stashed and unpublished.
+- Sandbox dependency follow-up (2026-11-03, re-verified 2026-12-20): rebuilt
+  through the development-container CLI (`devcontainer up`) and verified as
+  `vscode`: bubblewrap 0.9.0, slirp4netns 1.2.1, util-linux 2.39.3, nf_tables
+  iptables/ip6tables, writable `/dev/net/tun`, bubblewrap isolation, private
+  networking (`unshare --user --map-current-user --keep-caps --net` with
+  firewall access and a configured slirp `tap0` interface), nested
+  Docker-in-Docker, and a passing `npm run check` (337 unit tests, dataset
+  validation, build, and all 24 browser journeys). This is a prerequisite smoke
+  test, not an end-to-end Copilot session test.
