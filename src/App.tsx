@@ -169,6 +169,8 @@ export function App() {
   modeRef.current = mode;
   const [filters, setFilters] = useState<Filters>(loadFilters);
   const initialFilters = useRef(filters);
+  const [minKmInput, setMinKmInput] = useState(() => (filters.minKm === null ? '' : String(filters.minKm)));
+  const [maxKmInput, setMaxKmInput] = useState(() => (filters.maxKm === null ? '' : String(filters.maxKm)));
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>(loadSort);
   useEffect(() => saveFilters(filters), [filters]);
@@ -373,7 +375,7 @@ export function App() {
   const options = useMemo(() => {
     if (mode !== 'build' || !dataset || !loader?.hasCategories(filters.categories)) return [];
     const pool = applyFilters(dataset.lines, { ...filters, status: 'all' });
-    return nextOptions(pool, usedLineKeys(others, legs), legs, radiusM);
+    return nextOptions(pool, usedLineKeys(others, legs), legs, radiusM || DEFAULT_RADIUS_M);
   }, [mode, dataset, loader, filters, others, legs, radiusM]);
 
   const fitTo = (coords: [number, number][], topInset = 70) => setFit({ coords, seq: (fit?.seq ?? 0) + 1, topInset });
@@ -722,7 +724,12 @@ export function App() {
       return f.categories.length > 1 ? { ...f, categories: f.categories.filter((x) => x !== c) } : f;
     });
   const toggleTag = (t: Tag) => setFilters((f) => ({ ...f, tags: f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t] }));
-  const num = (v: string) => (v === '' ? null : Number(v.replace(',', '.')));
+  const parseKm = (v: string): number | null | undefined => {
+    const trimmed = v.trim().replace(',', '.');
+    if (trimmed === '') return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  };
 
   const { layers, markers, stops, tappable } = useMemo(() => {
     const layers: MapLayer[] = [];
@@ -1063,7 +1070,7 @@ export function App() {
           <section className="filter-panel" aria-label={t('filter.title')}>
             <div className="filter-head">
               <h2>{t('filter.title')}</h2>
-              <button className="chip" disabled={activeFilters === 0} onClick={() => setFilters(defaultFilters)}>
+              <button className="chip" disabled={activeFilters === 0} onClick={() => { setFilters(defaultFilters); setMinKmInput(''); setMaxKmInput(''); }}>
                 {t('filter.reset')}
               </button>
               <button className="chip" aria-label={t('common.close')} onClick={() => setShowFilters(false)}>
@@ -1103,8 +1110,32 @@ export function App() {
                     </div>
                   </div>
                   <div className="field">
-                    <input inputMode="decimal" placeholder={t('filter.minKm')} aria-label={t('filter.minKmAria')} value={filters.minKm ?? ''} onChange={(e) => setFilters((f) => ({ ...f, minKm: num(e.target.value) }))} />
-                    <input inputMode="decimal" placeholder={t('filter.maxKm')} aria-label={t('filter.maxKmAria')} value={filters.maxKm ?? ''} onChange={(e) => setFilters((f) => ({ ...f, maxKm: num(e.target.value) }))} />
+                    <input
+                      inputMode="decimal"
+                      placeholder={t('filter.minKm')}
+                      aria-label={t('filter.minKmAria')}
+                      value={minKmInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setMinKmInput(raw);
+                        const parsed = parseKm(raw);
+                        if (parsed !== undefined) setFilters((f) => ({ ...f, minKm: parsed }));
+                      }}
+                      onBlur={() => setMinKmInput(filters.minKm === null ? '' : String(filters.minKm))}
+                    />
+                    <input
+                      inputMode="decimal"
+                      placeholder={t('filter.maxKm')}
+                      aria-label={t('filter.maxKmAria')}
+                      value={maxKmInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setMaxKmInput(raw);
+                        const parsed = parseKm(raw);
+                        if (parsed !== undefined) setFilters((f) => ({ ...f, maxKm: parsed }));
+                      }}
+                      onBlur={() => setMaxKmInput(filters.maxKm === null ? '' : String(filters.maxKm))}
+                    />
                   </div>
                           </section>
         )}

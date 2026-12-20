@@ -283,7 +283,7 @@ export function BuilderStrip({ legs, onSave, onCancel, saving, canSave, editing,
   return (
     <div className="strip">
       <div className="strip-head">
-        <span className="strip-total">{legs.length ? formatTotal(s) : '0,0 km'}</span>
+        <span className="strip-total">{legs.length ? formatTotal(s) : formatKm(0)}</span>
         <button className="primary compact" disabled={!canSave || saving} onClick={onSave}>
           {saving ? t('strip.saving') : editing ? t('strip.saveChanges') : t('strip.save')}
         </button>
@@ -303,7 +303,7 @@ export function BuilderStrip({ legs, onSave, onCancel, saving, canSave, editing,
               {gap && <span className="connector">↔ {formatDistance(gap.m)}</span>}
               {editing && canSplitAt(legs, i) && (
                 <button className="chip split" onClick={() => onSplit(i)} aria-label={t('strip.splitAria', { label: legLabel(l) })}>
-                  ✂ Dela
+                  ✂ {t('strip.split')}
                 </button>
               )}
               <div className="leg-card">
@@ -378,7 +378,7 @@ export function BuilderPanel({ options, routesReady, hasLegs, radiusM, onRadius,
           {editing ? t('panel.discardChanges') : t('panel.discardDraft')}
         </button>
         <label className="radius">
-          Radie
+          {t('panel.radius')}
           <input type="number" inputMode="numeric" min={50} max={5000} step={50} value={radiusM} onChange={(e) => onRadius(Number(e.target.value))} aria-label={t('panel.radiusAria')} />
           m
         </label>

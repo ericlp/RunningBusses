@@ -153,6 +153,8 @@ function climbDescent(points: readonly ElevationPoint[], thresholdM: number): { 
   for (const point of points) {
     const value = point.elevationM;
     if (value === null) {
+      if (trend === 1) ascentM += high - low;
+      else if (trend === -1) descentM += high - low;
       reset(NaN);
       continue;
     }
@@ -204,15 +206,33 @@ export function elevationAt(points: readonly ElevationPoint[], targetM: number):
 function steepest200m(points: readonly ElevationPoint[]): ElevationSummary['steepest200m'] {
   const WINDOW_M = 200;
   let steepest: ElevationSummary['steepest200m'] = null;
-  const starts = new Set(points.flatMap((point) => [point.courseDistanceM, point.courseDistanceM - WINDOW_M]).filter((distance) => distance >= 0));
-  for (const startM of starts) {
-    const start = elevationAt(points, startM);
-    const endM = startM + WINDOW_M;
-    const end = elevationAt(points, endM);
-    if (start === null || end === null) continue;
-    const changeM = end - start;
-    if (!steepest || Math.abs(changeM) > Math.abs(steepest.changeM)) {
-      steepest = { startM, endM, changeM };
+  const runs: ElevationPoint[][] = [];
+  let run: ElevationPoint[] = [];
+  for (const point of points) {
+    if (point.elevationM === null) {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    } else run.push(point);
+  }
+  if (run.length > 1) runs.push(run);
+  for (const segment of runs) {
+    const firstM = segment[0].courseDistanceM;
+    const lastM = segment[segment.length - 1].courseDistanceM;
+    if (lastM - firstM < WINDOW_M) continue;
+    const starts = new Set(
+      segment
+        .flatMap((point) => [point.courseDistanceM, point.courseDistanceM - WINDOW_M])
+        .filter((distance) => distance >= firstM && distance + WINDOW_M <= lastM),
+    );
+    for (const startM of starts) {
+      const start = elevationAt(segment, startM);
+      const endM = startM + WINDOW_M;
+      const end = elevationAt(segment, endM);
+      if (start === null || end === null) continue;
+      const changeM = end - start;
+      if (!steepest || Math.abs(changeM) > Math.abs(steepest.changeM)) {
+        steepest = { startM, endM, changeM };
+      }
     }
   }
   return steepest;

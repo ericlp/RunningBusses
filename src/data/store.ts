@@ -69,12 +69,20 @@ export class UserStore {
 }
 
 export function loadRadius(): number {
-  const v = Number(localStorage.getItem('radiusM'));
-  return Number.isFinite(v) && v >= 50 && v <= 5000 ? v : DEFAULT_RADIUS_M;
+  try {
+    const v = Number(localStorage.getItem('radiusM'));
+    return Number.isFinite(v) && v >= 50 && v <= 5000 ? v : DEFAULT_RADIUS_M;
+  } catch {
+    return DEFAULT_RADIUS_M;
+  }
 }
 
 export function saveRadius(m: number): void {
-  localStorage.setItem('radiusM', String(m));
+  try {
+    localStorage.setItem('radiusM', String(m));
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 export interface Recovery {

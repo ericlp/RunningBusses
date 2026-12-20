@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadElevationProfiles, loadRunnableExtras } from '../data/routeExtras';
 import { formatDistance, type Course } from '../domain/course';
 import { buildCourseElevation, type CourseElevation } from '../domain/elevation';
@@ -30,6 +30,8 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
   const [elevation, setElevation] = useState<CourseElevation | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const requestId = useRef(0);
+  const openRef = useRef(false);
 
   const name = course ? course.name : line ? line.label : '';
   const exportCourse = useMemo<Course | null>(() => {
@@ -76,6 +78,7 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
 
   const load = async () => {
     if (!manifest || !catalog) return;
+    const id = ++requestId.current;
     setLoading(true);
     setError(false);
     setReview(null);
@@ -92,6 +95,7 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
               .catch(() => null)
           : Promise.resolve(null),
       ]);
+      if (requestId.current !== id) return;
       setStorageError(result.storageError);
       setElevation(elevationOutcome);
       const next = course
@@ -99,19 +103,25 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
         : line
           ? await reviewRunnableLine(line, false, result.payloads)
           : null;
+      if (requestId.current !== id) return;
       if (next) {
         setReview(next);
-        onOverlay(next);
+        if (openRef.current) onOverlay(next);
       }
     } catch (reason) {
+      if (requestId.current !== id) return;
       console.warn('Runnable route could not be loaded:', reason);
       setError(true);
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   };
 
-  useEffect(() => () => onOverlay(null), [onOverlay]);
+  useEffect(() => () => {
+    requestId.current++;
+    openRef.current = false;
+    onOverlay(null);
+  }, [onOverlay]);
 
   return (
     <section className="runnable-panel" aria-label={t('runnable.title', { name })}>
@@ -120,10 +130,14 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
         aria-expanded={open}
         onClick={() => {
           const next = !open;
+          openRef.current = next;
           setOpen(next);
           if (next && !review && !loading && manifest && catalog) void load();
-          if (!next) onOverlay(null);
-          else if (review) onOverlay(review);
+          if (!next) {
+            requestId.current++;
+            setLoading(false);
+            onOverlay(null);
+          } else if (review) onOverlay(review);
         }}
       >
         {open ? t('runnable.hide') : t('runnable.show')}

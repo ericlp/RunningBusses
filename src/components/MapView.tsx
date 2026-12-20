@@ -71,8 +71,8 @@ const toneColor = (t: Tone): string =>
   })[t];
 /** Golden-angle hues keep neighbouring line numbers visually far apart. */
 function rainbow(key: string, dark: boolean): string {
-  // names like X40 have no leading number, so they get a number from their letters
-  const n = parseInt(key, 10) || [...key].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7);
+  // names like X40 or vt.<id> have no leading number, so they get a 32-bit hash from their characters
+  const n = parseInt(key, 10) || ([...key].reduce((h, ch) => Math.imul(h, 31) + ch.charCodeAt(0), 7) >>> 0);
   const hue = (n * 137.508 + (key.endsWith('r') ? 60 : 0)) % 360;
   return `hsl(${hue.toFixed(0)}, 85%, ${dark ? 60 : 42}%)`;
 }

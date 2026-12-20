@@ -123,6 +123,23 @@ describe('elevation summary', () => {
     expect(known.steepest200m).toEqual({ startM: 0, endM: 200, changeM: 20 });
     const broken = summarizeElevation([point(0, 0), point(100, null), point(300, 30)], 300, false);
     expect(broken.steepest200m).toBeNull();
+    const bridgedGap = summarizeElevation([point(0, 0), point(80, 0), point(100, null), point(120, 40), point(220, 40)], 220, false);
+    expect(bridgedGap.steepest200m).toBeNull();
+  });
+
+  it('preserves climb and descent totals across leg-boundary gap markers on connected multi-leg courses', async () => {
+    const first = line('1', [11.97, 57.7], 200);
+    const second = line('2', [11.97, 57.7 + dLat(200)], 200);
+    const a = await profile(first, [0, 10, 20]);
+    const b = await profile(second, [20, 30, 40]);
+    const profiles = new Map([
+      [elevationProfileId('1', a.geometryHash), a],
+      [elevationProfileId('2', b.geometryHash), b],
+    ]);
+    const assembled = await buildCourseElevation(course([leg(first), leg(second)]), profiles);
+    expect(assembled.summary.incomplete).toBe(false);
+    expect(assembled.summary.ascentM).toBeCloseTo(40, 6);
+    expect(assembled.summary.descentM).toBeCloseTo(0, 6);
   });
 });
 
