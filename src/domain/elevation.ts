@@ -189,7 +189,7 @@ function climbDescent(points: readonly ElevationPoint[], thresholdM: number): { 
   return { ascentM, descentM };
 }
 
-function elevationAt(points: readonly ElevationPoint[], targetM: number): number | null {
+export function elevationAt(points: readonly ElevationPoint[], targetM: number): number | null {
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
     const b = points[i];

@@ -4,6 +4,7 @@ import {
   buildCourseElevation,
   coordinateAtCourseDistance,
   coordinateAtDistance,
+  elevationAt,
   elevationProfileId,
   orientedProfileSamples,
   parseElevationProfile,
@@ -244,5 +245,28 @@ describe('course profile assembly', () => {
     expect(coordinateAtCourseDistance(legs, 100)).not.toBeNull();
     expect(coordinateAtCourseDistance(legs, 125)).toBeNull();
     expect(coordinateAtCourseDistance([leg(first), { kind: 'manual', id: 'm', label: 'Walk', lengthM: 50 }], 125)).toBeNull();
+  });
+
+  it('interpolates chart elevation at arbitrary 25 m slider ticks on later legs and returns null inside gaps', async () => {
+    const first = line('1', [11.97, 57.7], 113);
+    const second = line('2', [11.97, 57.7 + dLat(113)], 100);
+    const a = await profile(first, [0, 10]);
+    const b = await profile(second, [10, 30]);
+    const profiles = new Map([
+      [elevationProfileId('1', a.geometryHash), a],
+      [elevationProfileId('2', b.geometryHash), b],
+    ]);
+    const assembled = await buildCourseElevation(course([leg(first), leg(second)]), profiles);
+    // Slider tick at 150 m falls inside leg 2 (which starts at 113 m, not a multiple of 25).
+    expect(elevationAt(assembled.points, 150)).toBeCloseTo(10 + (37 / 100) * 20, 4);
+    expect(elevationAt(assembled.points, assembled.summary.totalM)).toBeCloseTo(30, 4);
+
+    // With a 50 m gap between legs, a slider tick inside the gap returns null.
+    const gapped = line('3', [11.97, 57.7 + dLat(163)], 100);
+    const c = await profile(gapped, [10, 30]);
+    profiles.set(elevationProfileId('3', c.geometryHash), c);
+    const withGap = await buildCourseElevation(course([leg(first), leg(gapped)]), profiles);
+    expect(elevationAt(withGap.points, 140)).toBeNull();
+    expect(elevationAt(withGap.points, 200)).not.toBeNull();
   });
 });

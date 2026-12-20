@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buildCourseElevation, coordinateAtCourseDistance, type CourseElevation } from '../domain/elevation';
+import { buildCourseElevation, coordinateAtCourseDistance, elevationAt, type CourseElevation } from '../domain/elevation';
 import { formatDistance, type Leg } from '../domain/course';
 import type { Catalog, CatalogManifest } from '../domain/types';
 import { t } from '../i18n';
@@ -121,12 +121,13 @@ export function ElevationPanel({ id, title, legs, manifest, catalog, onPosition 
                   <polyline key={index} points={segment} fill="none" stroke="var(--vt-blue-strong)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
                 ))}
                 {(() => {
-                  const point = data.points.find((item) => item.elevationM !== null && Math.abs(item.courseDistanceM - selectedDistance) < 0.5);
+                  const targetM = Math.min(selectedDistance, data.summary.totalM);
+                  const height = elevationAt(data.points, targetM);
                   const heights = data.points.flatMap((item) => item.elevationM === null ? [] : [item.elevationM]);
-                  if (!point || heights.length === 0) return null;
+                  if (height === null || heights.length === 0) return null;
                   const min = Math.min(...heights);
                   const max = Math.max(...heights);
-                  return <circle cx={(point.courseDistanceM / Math.max(1, data.summary.totalM)) * CHART.width} cy={chartY(point.elevationM!, min, max)} r="4" fill="var(--status-done)" />;
+                  return <circle cx={(targetM / Math.max(1, data.summary.totalM)) * CHART.width} cy={chartY(height, min, max)} r="4" fill="var(--status-done)" />;
                 })()}
               </svg>
               </div>

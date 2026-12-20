@@ -175,16 +175,19 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
               {selected && (
                 <div className="details">
                   <ol className="legs">
-                    {c.legs.map((l, i) => (
-                      <li key={i}>
-                        <b>{legLabel(l)}</b>: {legStartName(l)} → {legEndName(l)}, {l.kind === 'manual' && l.lengthM === null ? t('courses.unknownDistance') : formatKm(l.kind === 'manual' ? (l.lengthM ?? 0) : l.line.lengthM)}
-                        {s.gaps.find((g) => g.afterIndex === i) && <div className="gap">{t('courses.gapNext', { dist: formatDistance(s.gaps.find((g) => g.afterIndex === i)!.m) })}</div>}
-                      </li>
-                    ))}
+                    {c.legs.map((l, i) => {
+                      const gap = s.gaps.find((g) => g.afterIndex === i);
+                      return (
+                        <li key={i}>
+                          <b>{legLabel(l)}</b>: {legStartName(l)} → {legEndName(l)}, {l.kind === 'manual' && l.lengthM === null ? t('courses.unknownDistance') : formatKm(l.kind === 'manual' ? (l.lengthM ?? 0) : l.line.lengthM)}
+                          {gap && Math.round(gap.m) > 0 && <div className="gap">{t('courses.gapNext', { dist: formatDistance(gap.m) })}</div>}
+                        </li>
+                      );
+                    })}
                   </ol>
                   {manifest && catalog && (
                     <ElevationPanel
-                      key={`course:${c.id}`}
+                      key={`course:${c.id}:${c.updatedAt}`}
                       id={`course:${c.id}`}
                       title={c.name}
                       legs={c.legs}
@@ -195,7 +198,7 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
                   )}
                   {manifest && catalog && (
                     <RunnablePanel
-                      key={`runnable:${c.id}`}
+                      key={`runnable:${c.id}:${c.updatedAt}`}
                       course={c}
                       manifest={manifest}
                       catalog={catalog}
