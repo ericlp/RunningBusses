@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "feedVersion": "2026-11-03",
-  "referenceDate": "20261104",
-  "generatedAt": "2026-11-03T22:13:50.169Z",
-  "lineCount": 827,
+  "feedVersion": "2026-12-20",
+  "referenceDate": "20261223",
+  "generatedAt": "2026-12-20T19:37:52.290Z",
+  "lineCount": 132,
   "file": "lines.json",
-  "hash": "2c14bffff617"
+  "hash": "964a4da03b05"
 }

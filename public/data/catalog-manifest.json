@@ -1,58 +1,58 @@
 {
   "schemaVersion": 2,
-  "release": "6ce83557cd7fa3e3500553645770db2610a4758f217684948db4c1d20850c6b5",
-  "feedVersion": "2026-11-03",
-  "referenceDate": "20261104",
-  "generatedAt": "2026-11-03T22:13:50.169Z",
-  "lineCount": 827,
+  "release": "d84bccc3e10dfdadee153425df4bac72785b4e818e401afe8ef7aace8f7e3d75",
+  "feedVersion": "2026-12-20",
+  "referenceDate": "20261223",
+  "generatedAt": "2026-12-20T19:37:52.290Z",
+  "lineCount": 132,
   "catalog": {
-    "file": "catalog.15ed7c7bad80c4f9e234dd748602f70e70c5f7451f7121ef1a53f958d156fea4.json",
-    "hash": "15ed7c7bad80c4f9e234dd748602f70e70c5f7451f7121ef1a53f958d156fea4",
-    "count": 827,
-    "bytes": 428562
+    "file": "catalog.865187979338161e04dbc2a60f61235fd1699ada7947d1cd006ee63c6c21ba9a.json",
+    "hash": "865187979338161e04dbc2a60f61235fd1699ada7947d1cd006ee63c6c21ba9a",
+    "count": 132,
+    "bytes": 57952
   },
   "categories": {
     "stadsbuss": {
-      "file": "categories/stadsbuss.24d5a8958c83ddb6cd8a13c2d71353419cc5039a633f4df59d8a9564119a018e.json",
-      "hash": "24d5a8958c83ddb6cd8a13c2d71353419cc5039a633f4df59d8a9564119a018e",
+      "file": "categories/stadsbuss.2125246474135f4689b3ff96d0b10d7bc74b0ef9f61bf23d0ebd08778aed4f54.json",
+      "hash": "2125246474135f4689b3ff96d0b10d7bc74b0ef9f61bf23d0ebd08778aed4f54",
       "count": 51,
-      "bytes": 437389
+      "bytes": 434036
     },
     "stombuss": {
-      "file": "categories/stombuss.26569a820b00271a7164f73088d717dff6893fa585422076071f42a6ed2fd701.json",
-      "hash": "26569a820b00271a7164f73088d717dff6893fa585422076071f42a6ed2fd701",
+      "file": "categories/stombuss.1550f6d0aa7cf38cb94fa19e35699b18c5e7da3fb504338de40499f6bc0e0302.json",
+      "hash": "1550f6d0aa7cf38cb94fa19e35699b18c5e7da3fb504338de40499f6bc0e0302",
       "count": 5,
-      "bytes": 77889
+      "bytes": 77541
     },
     "express": {
-      "file": "categories/express.ffa97818189d23589318366f78c8b444ad58ad4b5052267961b5c723692d4a23.json",
-      "hash": "ffa97818189d23589318366f78c8b444ad58ad4b5052267961b5c723692d4a23",
-      "count": 12,
-      "bytes": 277768
+      "file": "categories/express.df04c9ea873245e21ff3f1dd53b53fe023ff2570078fb83305c25cce670e0254.json",
+      "hash": "df04c9ea873245e21ff3f1dd53b53fe023ff2570078fb83305c25cce670e0254",
+      "count": 11,
+      "bytes": 266859
     },
     "industri": {
-      "file": "categories/industri.9f47f5c15baa5a2dda9ac8321aaf7808ea791bd43310156cb2d2c20a419be83c.json",
-      "hash": "9f47f5c15baa5a2dda9ac8321aaf7808ea791bd43310156cb2d2c20a419be83c",
-      "count": 35,
-      "bytes": 399671
+      "file": "categories/industri.234cb9c974068ec1c73c561959007a84b4ee1ba294006d26608888d1691e72ae.json",
+      "hash": "234cb9c974068ec1c73c561959007a84b4ee1ba294006d26608888d1691e72ae",
+      "count": 34,
+      "bytes": 400467
     },
     "other-bus": {
-      "file": "categories/other-bus.c2ad9a6a2c409867232a0f3a660ce1525dae5903c446730aea8b767f8bf44de4.json",
-      "hash": "c2ad9a6a2c409867232a0f3a660ce1525dae5903c446730aea8b767f8bf44de4",
-      "count": 692,
-      "bytes": 12070050
+      "file": "categories/other-bus.bacff3f064af762b042cb88cfae8c3f3dcbbbbac5374a84c20e3c5c9f0f7e392.json",
+      "hash": "bacff3f064af762b042cb88cfae8c3f3dcbbbbac5374a84c20e3c5c9f0f7e392",
+      "count": 0,
+      "bytes": 53
     },
     "tram": {
-      "file": "categories/tram.be2a21c6b660db3b3045ec80b188a11a5160f024ab32003afc3fced1ff49266c.json",
-      "hash": "be2a21c6b660db3b3045ec80b188a11a5160f024ab32003afc3fced1ff49266c",
+      "file": "categories/tram.89945ad0b14536326217dbe8e6c03ae6d9d5ae5d8922be3d22b14af358734b82.json",
+      "hash": "89945ad0b14536326217dbe8e6c03ae6d9d5ae5d8922be3d22b14af358734b82",
       "count": 14,
-      "bytes": 151686
+      "bytes": 148357
     },
     "ferry": {
-      "file": "categories/ferry.d499af9dfa272cf35fb3cdbcd71a934c1e1f10f733395f8be75b4022b595af94.json",
-      "hash": "d499af9dfa272cf35fb3cdbcd71a934c1e1f10f733395f8be75b4022b595af94",
-      "count": 18,
-      "bytes": 18175
+      "file": "categories/ferry.95a3f23caa611520312d1afdf07e915dc826670af2dffaba52e03ca4752bbc87.json",
+      "hash": "95a3f23caa611520312d1afdf07e915dc826670af2dffaba52e03ca4752bbc87",
+      "count": 17,
+      "bytes": 17764
     }
   }
 }

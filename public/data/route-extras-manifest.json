@@ -1,43 +1,43 @@
 {
   "schemaVersion": 1,
-  "transitRelease": "6ce83557cd7fa3e3500553645770db2610a4758f217684948db4c1d20850c6b5",
+  "transitRelease": "d84bccc3e10dfdadee153425df4bac72785b4e818e401afe8ef7aace8f7e3d75",
   "buildVersion": "cop-dem-glo30-v1",
   "source": {
     "name": "Copernicus DEM GLO-30 Public (digital surface model)",
-    "attribution": "Copernicus Digital Elevation Model (DEM) was accessed on 2026-11-03 from https://registry.opendata.aws/copernicus-dem.",
+    "attribution": "Copernicus Digital Elevation Model (DEM) was accessed on 2026-12-20 from https://registry.opendata.aws/copernicus-dem.",
     "licence": "Copernicus DEM Licence",
     "note": "Approximate surface elevations sampled at about 25 m intervals from the Copernicus DEM 2021 release. Buildings and vegetation may affect heights; bridges and tunnels are not corrected. Heights use the Copernicus vertical reference and are not mixed with other elevation sources."
   },
   "elevation": {
     "stadsbuss": {
-      "file": "extras/elevation/stadsbuss.bdc882f5e3e2c7374351742e3eecda653587572d82a20099bb2d662894ab0d53.json",
-      "hash": "bdc882f5e3e2c7374351742e3eecda653587572d82a20099bb2d662894ab0d53",
+      "file": "extras/elevation/stadsbuss.53f34aa08a8d90362f3afee7ae87e6e0f8ac57b2f25165e0e9cf218f0ee1bf2f.json",
+      "hash": "53f34aa08a8d90362f3afee7ae87e6e0f8ac57b2f25165e0e9cf218f0ee1bf2f",
       "count": 51,
-      "bytes": 1091295
+      "bytes": 1101182
     },
     "stombuss": {
-      "file": "extras/elevation/stombuss.5a52ace4254d1288ad709edf18351d5ee26771fd8c0e4f21d9eb3bad3d075113.json",
-      "hash": "5a52ace4254d1288ad709edf18351d5ee26771fd8c0e4f21d9eb3bad3d075113",
+      "file": "extras/elevation/stombuss.2d0603da05a5d618a12756063aab7ac1e8e58a72940fe76e8e5ad99006057dcb.json",
+      "hash": "2d0603da05a5d618a12756063aab7ac1e8e58a72940fe76e8e5ad99006057dcb",
       "count": 5,
-      "bytes": 198453
+      "bytes": 197609
     },
     "express": {
-      "file": "extras/elevation/express.b7d945efa9245aa876c37acfdc1bbebf4fb8d8f33c6ffed321a68af094d090ee.json",
-      "hash": "b7d945efa9245aa876c37acfdc1bbebf4fb8d8f33c6ffed321a68af094d090ee",
-      "count": 12,
-      "bytes": 844321
+      "file": "extras/elevation/express.2d67e461fedb156073eca2c147754a5404244ae22051d0e717544daa87efd7b4.json",
+      "hash": "2d67e461fedb156073eca2c147754a5404244ae22051d0e717544daa87efd7b4",
+      "count": 11,
+      "bytes": 802606
     },
     "industri": {
-      "file": "extras/elevation/industri.536ad2b4df579006d2df83180ee71d92a1dd2f65ce9ff28ff0563855849a7ac2.json",
-      "hash": "536ad2b4df579006d2df83180ee71d92a1dd2f65ce9ff28ff0563855849a7ac2",
-      "count": 35,
-      "bytes": 1297658
+      "file": "extras/elevation/industri.c7656690ab81966ad1de2a49f51c0726697a52ab3909dea7d287ac7f3140393f.json",
+      "hash": "c7656690ab81966ad1de2a49f51c0726697a52ab3909dea7d287ac7f3140393f",
+      "count": 34,
+      "bytes": 1297464
     },
     "tram": {
-      "file": "extras/elevation/tram.e85ac576664a10fd0af70337e214ba1eaf362782a4b251079a294e9b73dfcba9.json",
-      "hash": "e85ac576664a10fd0af70337e214ba1eaf362782a4b251079a294e9b73dfcba9",
+      "file": "extras/elevation/tram.6d0fb56068b2a8d2c25cf5df6873c544392a65f922e8e301af5a2a7ef154304f.json",
+      "hash": "6d0fb56068b2a8d2c25cf5df6873c544392a65f922e8e301af5a2a7ef154304f",
       "count": 14,
-      "bytes": 478897
+      "bytes": 482161
     }
   }
 }
