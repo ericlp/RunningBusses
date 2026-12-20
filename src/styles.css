@@ -223,6 +223,7 @@ button {
 .map {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 
 .notice {
@@ -289,6 +290,7 @@ button {
 }
 
 @media (max-width: 899px) {
+  .map .leaflet-bottom.leaflet-right { top: 0; bottom: auto; }
   .sheet { transition: height 0.25s ease, max-height 0.25s ease; }
   .sheet.dragging { transition: none; }
   .sheet.snap0 { max-height: 44px; }

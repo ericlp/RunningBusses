@@ -26,6 +26,14 @@ for (const [w, h, scheme] of [[360, 740, 'light'], [360, 740, 'dark'], [1280, 80
     ok(small.length === 0, `${w}px ${scheme} ${label}: touch targets ${small.join(' | ')}`);
   };
   await check('browse');
+  if (w < 900) {
+    const clearOfSheet = await p.evaluate(() => {
+      const attr = document.querySelector('.map .leaflet-control-attribution')?.getBoundingClientRect();
+      const sheet = document.querySelector('.sheet')?.getBoundingClientRect();
+      return Boolean(attr && sheet && attr.width > 0 && attr.height > 0 && attr.bottom <= sheet.top);
+    });
+    ok(clearOfSheet, `${w}px ${scheme} browse: map attribution is visible above bottom sheet`);
+  }
   await p.click('button.tool:has-text("Filter")');
   await check('filters');
   await p.click('.filter-panel [aria-label="Stäng"]');
