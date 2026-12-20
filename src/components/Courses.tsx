@@ -137,11 +137,9 @@ interface CourseListProps {
   onElevationPosition: (point: [number, number] | null) => void;
   onRunnableOverlay: (review: RunnableReview | null) => void;
   onViewRunnableOnMap: (coords: [number, number][]) => void;
-  soloCourse: boolean;
-  onToggleSoloCourse: () => void;
 }
 
-export function CourseList({ courses, lines, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, soloCourse, onToggleSoloCourse, onRefresh, onMessage, onCourseCard, onShare, onEditRun, selectedId, draftLegs, draftEditingId, onSelect, onCreate, onEdit, onToggleComplete, onDelete }: CourseListProps) {
+export function CourseList({ courses, lines, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, onRefresh, onMessage, onCourseCard, onShare, onEditRun, selectedId, draftLegs, draftEditingId, onSelect, onCreate, onEdit, onToggleComplete, onDelete }: CourseListProps) {
   const editing = courses.find((c) => c.id === draftEditingId);
   return (
     <div>
@@ -210,17 +208,14 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
                     />
                   )}
                   {missingLineKeys(c, lines).length > 0 && c.status !== 'Completed' && <p className="gap">{t('courses.missing', { keys: missingLineKeys(c, lines).join(', ') })}</p>}
-                  <div className="actions">
-                    <button className="chip check plain" aria-pressed={soloCourse} onClick={onToggleSoloCourse}>
-                      {t('courses.onlySelected')}
-                    </button>
-                    {courseStart(c.legs) && (
+                  {courseStart(c.legs) && (
+                    <div className="actions">
                       <a className="chip" href={directionsUrl(courseStart(c.legs)!)} target="_blank" rel="noreferrer">
                         <Icon name="navigate" />
                         {t('courses.navigate')}
                       </a>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <div role="group" aria-label={t('courses.sharingActions')}>
                     <GpxActions course={c} onMessage={onMessage}>
                       <button className="chip" onClick={() => onShare(c)}>

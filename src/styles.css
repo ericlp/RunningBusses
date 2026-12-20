@@ -1292,7 +1292,12 @@ button {
 .dot { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 4px; vertical-align: baseline; background: var(--status-unplanned); }
 .dot-NotCompleted { background: var(--status-planned); }
 .dot-Completed { background: var(--status-done); }
-.legend { position: absolute; z-index: 450; left: 8px; top: 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); font-size: 0.8rem; display: grid; gap: 2px; pointer-events: none; }
+.map-corner { position: absolute; z-index: 450; left: 8px; top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.legend { padding: 6px 10px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); font-size: 0.8rem; display: grid; gap: 2px; pointer-events: none; }
+.map-solo { pointer-events: auto; background: var(--surface); box-shadow: var(--shadow); }
+@media (min-width: 900px) {
+  .map-corner { left: 404px; top: 12px; }
+}
 .legend span { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 22px; border-top: 0 solid; }
 .legend .l-NotPlanned { border-top-width: 3px; border-color: var(--status-unplanned); }

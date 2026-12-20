@@ -865,14 +865,27 @@ export function App() {
         ) : (
           <>
             <MapView layers={layers} markers={markers} stops={stops} tappable={tappable} fit={fit} onTap={onTap} />
-            {lineColors === 'status' && (
-              <div className="legend" aria-label={t('legend.aria')}>
-                {(['NotPlanned', 'NotCompleted', 'Completed'] as const).map((s) => (
-                  <span key={s}>
-                    <i className={`l-${s}`} aria-hidden />
-                    {t(`routeStatus.${s}` as Key)}
-                  </span>
-                ))}
+            {(lineColors === 'status' || (mode === 'plan' && selectedCourse)) && (
+              <div className="map-corner">
+                {lineColors === 'status' && (
+                  <div className="legend" aria-label={t('legend.aria')}>
+                    {(['NotPlanned', 'NotCompleted', 'Completed'] as const).map((s) => (
+                      <span key={s}>
+                        <i className={`l-${s}`} aria-hidden />
+                        {t(`routeStatus.${s}` as Key)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {mode === 'plan' && selectedCourse && (
+                  <button
+                    className="chip check plain map-solo"
+                    aria-pressed={soloCourse}
+                    onClick={toggleSoloCourse}
+                  >
+                    {t('courses.onlySelected')}
+                  </button>
+                )}
               </div>
             )}
           </>
@@ -1205,8 +1218,6 @@ export function App() {
                   onElevationPosition={showElevationPosition}
                   onRunnableOverlay={showRunnableOverlay}
                   onViewRunnableOnMap={viewRunnableOnMap}
-                  soloCourse={soloCourse}
-                  onToggleSoloCourse={toggleSoloCourse}
                 />
                 </>
               )}

@@ -35,8 +35,9 @@ try {
     await page.waitForSelector('.course');
     assert.deepEqual(await readStored(page, 'courses'), saved, 'the complete course snapshot persists');
     assert.equal(await page.locator('.course .total').innerText(), drafted);
+    assert.equal(await page.locator('.map-solo').count(), 0, 'solo-course toggle is hidden when no course is selected');
     await page.click('.course-main');
-    const solo = page.getByRole('button', { name: 'Visa bara denna bana' });
+    const solo = page.locator('.map-solo');
     assert.equal(await solo.getAttribute('aria-pressed'), 'false');
     await solo.click();
     assert.equal(await solo.getAttribute('aria-pressed'), 'true');
