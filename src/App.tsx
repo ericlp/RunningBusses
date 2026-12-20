@@ -177,6 +177,16 @@ export function App() {
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [elevationPosition, setElevationPosition] = useState<[number, number] | null>(null);
   const [runnableOverlay, setRunnableOverlay] = useState<RunnableReview | null>(null);
+  const [soloCourse, setSoloCourse] = useState(() => {
+    try { return localStorage.getItem('rb.soloCourse') === 'on'; } catch { return false; }
+  });
+  const toggleSoloCourse = useCallback(() => {
+    setSoloCourse((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('rb.soloCourse', next ? 'on' : 'off'); } catch {}
+      return next;
+    });
+  }, []);
   const showElevationPosition = useCallback((point: [number, number] | null) => setElevationPosition(point), []);
   const showRunnableOverlay = useCallback((review: RunnableReview | null) => setRunnableOverlay(review), []);
   const viewRunnableOnMap = useCallback((coords: [number, number][]) => {
@@ -736,13 +746,17 @@ export function App() {
       markers = d.markers;
       stops = legStops(legs);
     } else {
-      const shown = visible.filter((l) => l.key !== selectedKey);
-      for (const l of shown) {
-        const st = statusOf(l.key);
-        layers.push({ coords: l.coordinates, key: l.key, tone: toneOf[st], weight: STATUS_STYLE[st].weight, dashed: STATUS_STYLE[st].dashed && !l.color, opacity: 1, fixedColor: l.color });
+      const isolateCourse = mode === 'plan' && Boolean(selectedCourse) && soloCourse;
+      if (!isolateCourse) {
+        const shown = visible.filter((l) => l.key !== selectedKey);
+        for (const l of shown) {
+          const st = statusOf(l.key);
+          layers.push({ coords: l.coordinates, key: l.key, tone: toneOf[st], weight: STATUS_STYLE[st].weight, dashed: STATUS_STYLE[st].dashed && !l.color, opacity: 1, fixedColor: l.color });
+        }
       }
       if (mode === 'plan') {
-        tappable = courses.flatMap((c) => c.legs.flatMap((l) => (l.kind === 'line' ? [l.line] : [])));
+        const tapCourses = isolateCourse && selectedCourse ? [selectedCourse] : courses;
+        tappable = tapCourses.flatMap((c) => c.legs.flatMap((l) => (l.kind === 'line' ? [l.line] : [])));
         if (selectedCourse) {
           const d = legLayers(selectedCourse.legs);
           layers.push(...d.layers);
@@ -784,7 +798,7 @@ export function App() {
     if (elevationPosition) markers.push({ at: elevationPosition, color: 'elevation' });
     return { layers, markers, stops, tappable };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, dataset, visible, selected, selectedKey, selectedCourse, courses, others, legs, options, filters, elevationPosition, runnableOverlay]);
+  }, [mode, dataset, visible, selected, selectedKey, selectedCourse, courses, others, legs, options, filters, elevationPosition, runnableOverlay, soloCourse]);
 
   useEffect(() => {
     if (selectedKey) document.querySelector('.list [aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -1191,6 +1205,8 @@ export function App() {
                   onElevationPosition={showElevationPosition}
                   onRunnableOverlay={showRunnableOverlay}
                   onViewRunnableOnMap={viewRunnableOnMap}
+                  soloCourse={soloCourse}
+                  onToggleSoloCourse={toggleSoloCourse}
                 />
                 </>
               )}

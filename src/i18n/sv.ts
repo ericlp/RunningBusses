@@ -366,6 +366,7 @@ export const sv = {
   'share.partialNote': 'Länken innehåller utvalda banor. De läggs till och ersätter inget.',
   'settings.tiles': 'Kartrutor du har tittat på sparas för användning utan nät (högst cirka 800).',
   'courses.navigate': 'Navigera till start',
+  'courses.onlySelected': 'Visa bara denna bana',
   'stats.history': 'Historik',
   'stats.historyEmpty': 'Ingen historik ännu.',
   'stats.logCompleted': 'Genomförd',

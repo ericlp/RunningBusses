@@ -367,6 +367,7 @@ export const fr: Dict = {
   'share.partialNote': 'Le lien contient des parcours choisis. Ils sont ajoutés, rien n’est remplacé.',
   'settings.tiles': 'Les tuiles de carte consultées sont conservées pour une utilisation hors ligne (environ 800 au maximum).',
   'courses.navigate': 'Naviguer vers le départ',
+  'courses.onlySelected': 'Afficher uniquement ce parcours',
   'stats.history': 'Historique',
   'stats.historyEmpty': 'Pas encore d’historique.',
   'stats.logCompleted': 'Terminé',

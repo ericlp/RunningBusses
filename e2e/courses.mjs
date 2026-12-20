@@ -36,6 +36,13 @@ try {
     assert.deepEqual(await readStored(page, 'courses'), saved, 'the complete course snapshot persists');
     assert.equal(await page.locator('.course .total').innerText(), drafted);
     await page.click('.course-main');
+    const solo = page.getByRole('button', { name: 'Visa bara denna bana' });
+    assert.equal(await solo.getAttribute('aria-pressed'), 'false');
+    await solo.click();
+    assert.equal(await solo.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rb.soloCourse')), 'on');
+    await solo.click();
+    assert.equal(await solo.getAttribute('aria-pressed'), 'false');
     const downloading = page.waitForEvent('download');
     await page.click('text=Exportera GPX');
     const download = await downloading;

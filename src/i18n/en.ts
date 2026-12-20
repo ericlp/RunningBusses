@@ -367,6 +367,7 @@ export const en: Dict = {
   'share.partialNote': 'The link holds selected courses. They are added and nothing is replaced.',
   'settings.tiles': 'Map tiles you have viewed are kept for offline use (about 800 at most).',
   'courses.navigate': 'Navigate to start',
+  'courses.onlySelected': 'Show only this course',
   'stats.history': 'History',
   'stats.historyEmpty': 'No history yet.',
   'stats.logCompleted': 'Completed',
