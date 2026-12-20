@@ -13,6 +13,7 @@
     "test": "vitest run",
     "data": "tsx scripts/build-transit-data.ts",
     "data:elevation": "tsx scripts/build-elevation-data.ts",
+    "data:runnable": "tsx scripts/build-runnable-data.ts",
     "data:validate": "tsx scripts/validate-transit-data.ts"
   },
   "dependencies": {

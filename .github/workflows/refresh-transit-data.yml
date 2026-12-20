@@ -36,8 +36,25 @@ jobs:
         run: npm run data 2>&1 | tee "$RUNNER_TEMP/transit-build.log"
         env:
           TRAFIKLAB_API_KEY: ${{ secrets.TRAFIKLAB_API_KEY }}
+      - name: Check if transit release changed
+        id: release
+        run: |
+          prev="$(git show HEAD:public/data/catalog-manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0)).release')"
+          curr="$(node -p 'require("./public/data/catalog-manifest.json").release')"
+          if [ "$prev" != "$curr" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build optional Copernicus elevation profiles
+        if: steps.release.outputs.changed == 'true'
         run: npm run data:elevation
+      - name: Install osmium and build optional runnable GPX sidecar
+        if: steps.release.outputs.changed == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends osmium-tool
+          npm run data:runnable -- --download
       - name: Validate (fails the job, and nothing is published, on errors)
         shell: bash
         run: npm run data:validate -- --previous="$RUNNER_TEMP/previous-lines.json" 2>&1 | tee "$RUNNER_TEMP/transit-validation.log"
@@ -47,10 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet HEAD -- public/data/catalog-manifest.json; then
-            echo "No change in line data."; exit 0
-          fi
-          if [ "$(git show HEAD:public/data/catalog-manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0)).release')" = "$(node -p 'require("./public/data/catalog-manifest.json").release')" ]; then
+          if [ "${{ steps.release.outputs.changed }}" != "true" ]; then
             echo "Same line hash; skipping."; git checkout -- public/data; exit 0
           fi
           git config user.name "github-actions[bot]"

@@ -9,7 +9,7 @@ import { BORDER_PX, PAN_SECONDS, currentPanSpeed, useAppearance } from '../appea
 import { cardTiles, type CardPath, type CardViewport } from '../domain/card';
 import { t } from '../i18n';
 
-export type Tone = 'base' | 'planned' | 'done' | 'highlight' | 'candidate' | 'connector';
+export type Tone = 'base' | 'planned' | 'done' | 'highlight' | 'candidate' | 'connector' | 'runnable' | 'deviation';
 
 export interface MapLayer {
   coords: [number, number][];
@@ -59,7 +59,16 @@ const GOTHENBURG: L.LatLngExpression = [57.7089, 11.9746];
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const toneColor = (t: Tone): string =>
-  ({ base: css('--status-unplanned'), planned: css('--status-planned'), done: css('--status-done'), highlight: css('--highlight'), candidate: '#8e44ad', connector: '#d6342c' })[t];
+  ({
+    base: css('--status-unplanned'),
+    planned: css('--status-planned'),
+    done: css('--status-done'),
+    highlight: css('--highlight'),
+    candidate: '#8e44ad',
+    connector: '#d6342c',
+    runnable: '#0d9488',
+    deviation: '#e11d48',
+  })[t];
 /** Golden-angle hues keep neighbouring line numbers visually far apart. */
 function rainbow(key: string, dark: boolean): string {
   // names like X40 have no leading number, so they get a number from their letters

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { contentHash, splitDataset } from '../domain/catalog';
 import { elevationProfileId, routeGeometryHash, type ElevationProfile } from '../domain/elevation';
+import { lineIdentity, RUNNABLE_POLICY, type RunnablePayload } from '../domain/runnable';
 import type { Category, Dataset, Line } from '../domain/types';
-import { loadElevationProfiles } from './routeExtras';
-import { idbBatch, idbGet } from './idb';
+import { loadElevationProfiles, loadRunnableExtras } from './routeExtras';
+import { idbBatch, idbGet, idbUpdate } from './idb';
 
 const storage = new Map<string, unknown>();
 let failWrites = false;
@@ -18,6 +19,12 @@ vi.mock('./idb', () => ({
   idbBatch: vi.fn(async (entries: [string, unknown][]) => {
     if (failWrites) throw new Error('Quota exceeded');
     for (const [key, value] of entries) storage.set(key, structuredClone(value));
+  }),
+  idbUpdate: vi.fn(async <T,>(key: string, update: (previous: T | undefined) => { value: T; entries?: [string, unknown][] }) => {
+    if (failWrites) throw new Error('Quota exceeded');
+    const next = update(storage.get(key) as T | undefined);
+    storage.set(key, structuredClone(next.value));
+    for (const [entryKey, value] of next.entries ?? []) storage.set(entryKey, structuredClone(value));
   }),
 }));
 
@@ -137,5 +144,62 @@ describe('optional elevation sidecar loader', () => {
       ['59'],
       { fetcher, get: idbGet, batch: idbBatch, base: '/' },
     )).rejects.toThrow('Invalid asset hash');
+  });
+});
+
+describe('optional runnable sidecar loader', () => {
+  it('loads, caches, falls back offline, and retains historical cached geometry across releases', async () => {
+    const catalog = { schemaVersion: 2 as const, lines: dataset.lines.map(({ coordinates: _coordinates, ...metadata }) => metadata) };
+    const id = await lineIdentity(dataset.lines[0], false);
+    const runnablePayload: RunnablePayload = {
+      schemaVersion: 1,
+      category: 'stadsbuss',
+      routes: [{ ...id, status: 'available', coordinates: [[11.97, 57.7], [11.97, 57.7009]] }],
+      connectors: [],
+    };
+    const text = JSON.stringify(runnablePayload);
+    const hash = await contentHash(text);
+    const manifestWithRunnable = {
+      ...extrasManifest,
+      runnableBuild: {
+        osmHash: 'a'.repeat(64),
+        osmDate: '2026-10-30T21:24:51Z',
+        engine: `valhalla@sha256:${'b'.repeat(64)}`,
+        policy: RUNNABLE_POLICY,
+      },
+      runnable: {
+        stadsbuss: { file: `extras/runnable/stadsbuss.${hash}.json`, hash, count: 1, bytes: new TextEncoder().encode(text).length },
+      },
+    };
+    const runnableFetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('route-extras-manifest.json')) return Response.json(manifestWithRunnable);
+      if (url.endsWith(`stadsbuss.${hash}.json`)) return new Response(text);
+      return new Response('', { status: 404 });
+    });
+    const deps = { fetcher: runnableFetcher, get: idbGet, batch: idbBatch, update: idbUpdate, base: '/' };
+
+    const loaded = await loadRunnableExtras(assets.manifest, catalog, ['stadsbuss', 'ferry'], deps);
+    expect(loaded.payloads).toHaveLength(1);
+    expect(loaded.storageError).toBe(false);
+    expect(runnableFetcher).toHaveBeenCalledTimes(2);
+
+    // Offline fallback uses cached release.
+    const offline = await loadRunnableExtras(assets.manifest, catalog, ['stadsbuss'], {
+      ...deps,
+      fetcher: vi.fn(async () => { throw new Error('offline'); }),
+    });
+    expect(offline.payloads).toHaveLength(1);
+
+    // Newer transit release with elevation-only manifest still surfaces historical cached runnable payloads.
+    const elevationOnly = await loadRunnableExtras(
+      { ...assets.manifest, release: 'e'.repeat(64) },
+      catalog,
+      ['stadsbuss'],
+      { ...deps, fetcher: vi.fn(async () => Response.json({ ...extrasManifest, transitRelease: 'e'.repeat(64) })) },
+    );
+    expect(elevationOnly.manifest).toBeNull();
+    expect(elevationOnly.payloads).toHaveLength(1);
+    expect(elevationOnly.payloads[0].routes[0].geometryHash).toBe(id.geometryHash);
   });
 });

@@ -695,6 +695,28 @@ button {
   overflow-wrap: anywhere;
 }
 
+.runnable-panel {
+  margin: 8px 0;
+}
+
+.runnable-body {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+
+.runnable-parts {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+}
+
+.runnable-parts li {
+  margin: 2px 0;
+}
+
 .elevation-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

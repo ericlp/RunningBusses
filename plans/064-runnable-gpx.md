@@ -1,6 +1,6 @@
 # 064 – Runnable GPX
 
-Status: implementation started, then paused at the user's request on 2026-11-01. Unfinished foundations are stashed; no runnable feature or assets are published.
+Status: implemented and automatically validated on 2026-12-20; real-device Garmin Connect/watch acceptance remains manual.
 
 Goal: a GPX that follows the bus route as closely as a runner legally and pleasantly can, on pavements, cycle/foot paths and crossings, avoiding motorways, bus-only tunnels and other places pedestrians may not go. The bus route itself stays the reference for courses, distances and completion.
 
@@ -48,26 +48,15 @@ PLAN.md listed pedestrian routing as out of scope. This plan brings in only this
 - An uncovered/distant trace returned explicit HTTP 400/error 172 ("Exceeded breakage distance"), confirming failure must be represented rather than replaced with bus geometry.
 - FOSSGIS comparison: its terms cap routing to one request/second, restrict high-traffic/commercial-core use, require public contact/attribution, and its project asks for notification plus `X-Client-Id`. No notification was sent. These constraints are irrelevant to the selected local runtime-free architecture.
 
-## Paused implementation checkpoint (2026-11-01)
+## Implementation result (2026-12-20)
 
-- Stash: `6679f17fb6b8d65fdf5132add6cc381cff2a0e4b`, created as `stash@{0}` with message `WIP plan 064 runnable GPX foundations (paused 2026-11-01)`. It includes all four new implementation files, including untracked files. Restore this specific stash with `git stash apply 6679f17fb6b8d65fdf5132add6cc381cff2a0e4b`; the plan update remains outside the stash.
-- `src/domain/runnable.ts`: draft directional geometry identities, sidecar/payload parsing, explicit unavailable reasons, deviation review, exact connector endpoint checks and single-segment GPX assembly. Not wired into the app.
-- `src/data/routeExtras.ts`: draft on-request loader, bounded downloads, hash validation, atomic payload/availability persistence and historical cached assets. Not wired into the app or the service-worker bypass.
-- `scripts/transit/runnable.ts`: draft local-only Valhalla client, conservative source-way access checks, continuity validation, safe-anchor detour candidates, polyline decoding and local PBF tag extraction. No build orchestrator, connector enumeration or publication command yet.
-- `scripts/runnable-tools/Dockerfile`: isolated tools image based on the previously investigated pinned Valhalla digest, with osmium installed. Host osmium was unavailable; privileged package installation could not proceed, and the host has no `apt-get`. The Docker tools image `runningbusses-runnable-tools:v1` was built instead.
-- Local ignored assets: `.cache/runnable/sweden.osm.pbf` exists (approximately 902 MB) and the tools image exists. The PBF's integrity, source timestamp and hash have not been validated or recorded; do not treat it as a verified build input. Ignored caches and Docker images are not part of the stash.
-- The background tools/download command was stopped on pause; no running Docker containers remained. No tile build, new real-engine route validation or dataset publication was performed during this implementation attempt.
-- Validation is incomplete: the first typecheck found a narrowing error in `src/domain/runnable.ts`. That code was revised before stashing, but typecheck was not rerun. No new unit tests, build or browser journeys were run. The stashed code is WIP, not a validated implementation.
-
-### Remaining work
-
-- Restore and review the draft contracts; validate category/key/direction membership, cache input guards and historical-release precedence with focused tests.
-- Verify osmium export IDs and Valhalla response/filter semantics against the real isolated tools; validate the downloaded PBF and bind tile/build caches to source hash/date, pinned engine and policy.
-- Add the bounded tile/service lifecycle and build orchestrator, both-direction preparation, 500 m connector enumeration, explicit longer-pair configuration, unavailable records and content-addressed publication. Benchmark the covered region before monthly CI integration.
-- Wire the optional sidecar into the service-worker bypass without changing transit release hashes or existing offline installations.
-- Add line/course review UI, bus/runnable overlays, deviation highlights, leg/connector distances and separate prepared runnable download/capability-based share actions. Translate all user-visible strings in sv/en/fr and retain the existing reference GPX unchanged.
-- Add domain, build and storage tests plus `e2e/runnable.mjs` in the journey runner; document source attribution and ODbL publication obligations.
-- Before a feature commit, run typecheck, all unit tests, build and the full browser journey suite. Complete regional checks and the separate whole-track Garmin/watch acceptance before claiming those outcomes.
+- **Domain (`src/domain/runnable.ts`, `src/domain/runnable.test.ts`):** directional route identities bound to exact geometry hashes, shared `route-extras-manifest.json` runnable section parsing, payload membership/continuity validation, >50 m deviation extraction, course review with explicit unavailable reasons, and single-segment GPX 1.1 export with attribution and safety disclaimer.
+- **Data & Service Worker (`src/data/routeExtras.ts`, `public/sw.js`):** on-demand category loading for runnable payloads alongside elevation profiles, bounded downloads, hash validation, atomic IndexedDB persistence, offline fallback, historical cached geometry retention, and service-worker bypass for `extras/runnable/*.json`.
+- **Local Build Pipeline (`scripts/transit/runnable.ts`, `scripts/build-runnable-data.ts`, `config/runnable-connectors.json`, `scripts/validate-transit-data.ts`):** uses devcontainer-native `osmium` 1.16.0 and pinned Valhalla 3.9.1 (`sha256:4fd114eb1d26b8fc2f43bcb3df234c1b63a0bf13c277405e5943d5361dc575de`). Filters the Gothenburg corridor PBF to pedestrian-eligible ways before building Valhalla tiles so `map_snap` snaps onto parallel footways/sidewalks rather than forbidden multi-lane carriageways, bridges discontinuous spans via `route()`, and post-validates every matched `way_id` against the unmodified corridor PBF. Enumerates independently oriented connector pairs within 500 m plus `config/runnable-connectors.json`.
+- **Published Gothenburg coverage (`npm run data:runnable`, 15.2 s, 2.5 MB total):** `stadsbuss` 79/102 directions (177/177 connectors), `stombuss` 6/10 (6/6 connectors), `express` 0/22 (motorway/bridge routes explicitly unavailable), `industri` 22/68 (27/28 connectors), `tram` 14/28 (14/14 connectors). Validated via `npm run data:validate`.
+- **UI, Map Overlay & i18n (`src/components/RunnablePanel.tsx`, `src/components/MapView.tsx`, `src/components/Courses.tsx`, `src/App.tsx`, `src/i18n/{sv,en,fr}.ts`):** on-demand review panel per selected course, teal runnable overlay and crimson dashed >50 m deviation highlights, leg/connector distance breakdown, explicit blocking reasons, separate runnable GPX download/share actions (original bus-reference GPX retained), and attribution in GPX metadata, review, and Settings/About.
+- **Browser Journey (`e2e/runnable.mjs`):** registered in `e2e/run.mjs`; verifies connected two-leg runnable review, connector inclusion, >50 m deviation notice, single-segment GPX export, blocked unavailable course with original GPX preserved, and zero runtime routing requests.
+- **Manual remaining check:** import a connected two-leg runnable GPX into Garmin Connect and verify the full shape, direction, and distance on a watch.
 
 ## Sources (checked 2026-10-31)
 

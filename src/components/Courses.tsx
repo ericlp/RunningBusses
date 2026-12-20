@@ -25,8 +25,10 @@ import { badgeStyle } from '../domain/color';
 import type { Catalog, CatalogManifest, Line, LineMetadata } from '../domain/types';
 import { useState } from 'react';
 import { ElevationPanel } from './ElevationPanel';
+import { RunnablePanel } from './RunnablePanel';
+import type { RunnableReview } from '../domain/runnable';
 
-export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, manifest, catalog, onElevationPosition }: {
+export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, onMessage }: {
   line: Line;
   info: RouteInfo;
   onClose: () => void;
@@ -35,6 +37,9 @@ export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, man
   manifest: CatalogManifest | null;
   catalog: Catalog | null;
   onElevationPosition: (point: [number, number] | null) => void;
+  onRunnableOverlay: (review: RunnableReview | null) => void;
+  onViewRunnableOnMap: (coords: [number, number][]) => void;
+  onMessage: (message: string, tone: FileMessage['tone']) => void;
 }) {
   const [lon, lat] = line.coordinates[0];
   return (
@@ -94,6 +99,17 @@ export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, man
           onPosition={onElevationPosition}
         />
       )}
+      {manifest && catalog && (
+        <RunnablePanel
+          key={`runnable-line:${line.key}`}
+          line={line}
+          manifest={manifest}
+          catalog={catalog}
+          onOverlay={onRunnableOverlay}
+          onViewOnMap={onViewRunnableOnMap}
+          onMessage={onMessage}
+        />
+      )}
     </article>
   );
 }
@@ -119,9 +135,11 @@ interface CourseListProps {
   manifest: CatalogManifest | null;
   catalog: Catalog | null;
   onElevationPosition: (point: [number, number] | null) => void;
+  onRunnableOverlay: (review: RunnableReview | null) => void;
+  onViewRunnableOnMap: (coords: [number, number][]) => void;
 }
 
-export function CourseList({ courses, lines, manifest, catalog, onElevationPosition, onRefresh, onMessage, onCourseCard, onShare, onEditRun, selectedId, draftLegs, draftEditingId, onSelect, onCreate, onEdit, onToggleComplete, onDelete }: CourseListProps) {
+export function CourseList({ courses, lines, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, onRefresh, onMessage, onCourseCard, onShare, onEditRun, selectedId, draftLegs, draftEditingId, onSelect, onCreate, onEdit, onToggleComplete, onDelete }: CourseListProps) {
   const editing = courses.find((c) => c.id === draftEditingId);
   return (
     <div>
@@ -173,6 +191,17 @@ export function CourseList({ courses, lines, manifest, catalog, onElevationPosit
                       manifest={manifest}
                       catalog={catalog}
                       onPosition={onElevationPosition}
+                    />
+                  )}
+                  {manifest && catalog && (
+                    <RunnablePanel
+                      key={`runnable:${c.id}`}
+                      course={c}
+                      manifest={manifest}
+                      catalog={catalog}
+                      onOverlay={onRunnableOverlay}
+                      onViewOnMap={onViewRunnableOnMap}
+                      onMessage={onMessage}
                     />
                   )}
                   {missingLineKeys(c, lines).length > 0 && c.status !== 'Completed' && <p className="gap">{t('courses.missing', { keys: missingLineKeys(c, lines).join(', ') })}</p>}

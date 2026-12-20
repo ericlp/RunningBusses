@@ -39,5 +39,43 @@
       "count": 14,
       "bytes": 482161
     }
+  },
+  "runnableBuild": {
+    "osmHash": "b21450b0acf2d7d130a7d58c136225eac0348e80e4168168225a21df94987c48",
+    "osmDate": "2026-10-30T21:24:51Z",
+    "engine": "valhalla@sha256:4fd114eb1d26b8fc2f43bcb3df234c1b63a0bf13c277405e5943d5361dc575de",
+    "policy": "pedestrian-v1"
+  },
+  "runnable": {
+    "stadsbuss": {
+      "file": "extras/runnable/stadsbuss.703cf51ba6fcb44f11c8105d6f799196657c86e2ffffc0813f67f9240b61b0b4.json",
+      "hash": "703cf51ba6fcb44f11c8105d6f799196657c86e2ffffc0813f67f9240b61b0b4",
+      "count": 102,
+      "bytes": 1284675
+    },
+    "stombuss": {
+      "file": "extras/runnable/stombuss.1643115cb620ed98750741215e94f3f47aeb0d1924e1177b26cdd2838306e1d2.json",
+      "hash": "1643115cb620ed98750741215e94f3f47aeb0d1924e1177b26cdd2838306e1d2",
+      "count": 10,
+      "bytes": 222058
+    },
+    "express": {
+      "file": "extras/runnable/express.8f175ef2521a09ec6a135668d479a53ed86ed77128e69435024b97bc87c09d38.json",
+      "hash": "8f175ef2521a09ec6a135668d479a53ed86ed77128e69435024b97bc87c09d38",
+      "count": 22,
+      "bytes": 3562
+    },
+    "industri": {
+      "file": "extras/runnable/industri.c4faa4870c7af94ca98d6004bd981000266cdd17765cad738277bcc8c4a622ba.json",
+      "hash": "c4faa4870c7af94ca98d6004bd981000266cdd17765cad738277bcc8c4a622ba",
+      "count": 68,
+      "bytes": 570091
+    },
+    "tram": {
+      "file": "extras/runnable/tram.5a5fc4e8f2da4249597583b56e4605b4721decdfc586da5c6e8c8b129e02b910.json",
+      "hash": "5a5fc4e8f2da4249597583b56e4605b4721decdfc586da5c6e8c8b129e02b910",
+      "count": 28,
+      "bytes": 444148
+    }
   }
 }

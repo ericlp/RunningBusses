@@ -274,6 +274,7 @@ describe('shipped service worker tile caching', () => {
     'categories/ferry.ab12.json',
     'route-extras-manifest.json',
     `extras/elevation/stadsbuss.${'a'.repeat(64)}.json`,
+    `extras/runnable/stadsbuss.${'b'.repeat(64)}.json`,
   ])('leaves split asset %s to the IndexedDB loader', (file) => {
     const h = harness();
     const dispatched = h.dispatch(new Request(`https://example.test/RunningBusses/data/${file}`));

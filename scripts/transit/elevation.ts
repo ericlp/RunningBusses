@@ -237,7 +237,18 @@ export async function writeElevationSidecar(dataset: Dataset, outDir: string, sa
   const extrasDir = `${outDir}/extras/elevation`;
   mkdirSync(extrasDir, { recursive: true });
   for (const [file, text] of files) writeFileSync(`${outDir}/${file}`, text);
-  writeFileSync(`${outDir}/route-extras-manifest.json`, JSON.stringify(manifest, null, 2) + '\n');
+  const manifestPath = `${outDir}/route-extras-manifest.json`;
+  let merged: Record<string, unknown> = { ...manifest };
+  try {
+    const existing: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (isObject(existing) && existing.transitRelease === manifest.transitRelease) {
+      if (existing.runnableBuild !== undefined) merged.runnableBuild = existing.runnableBuild;
+      if (existing.runnable !== undefined) merged.runnable = existing.runnable;
+    }
+  } catch {
+    // No existing manifest or unreadable; write fresh elevation manifest.
+  }
+  writeFileSync(manifestPath, JSON.stringify(merged, null, 2) + '\n');
   for (const filename of readdirSync(extrasDir)) {
     if (/^(stadsbuss|stombuss|express|industri|tram)\.[a-f0-9]{64}\.json$/.test(filename) &&
         !files.has(`extras/elevation/${filename}`)) unlinkSync(`${extrasDir}/${filename}`);

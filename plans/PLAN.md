@@ -185,6 +185,7 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 - [061 – Shareable course card](061-course-card.md): snapshot-based portrait PNG, viewed-map capture with explicit route-only fallback, prepared sharing/download, names and app theme.
 - [062 – Elevation profile](062-elevation-profile.md): done; Copernicus GLO-30 profiles for lines and courses, loaded on demand and bound to exact route snapshots.
 - [063 – Send GPX to a watch app](063-gpx-to-watch.md): done with documented Garmin multi-segment import limitations; capability-based sharing and download retained. Continuous runnable export and its device acceptance belong to 064.
+- [064 – Runnable GPX](064-runnable-gpx.md): implemented for Gothenburg categories (`stadsbuss`, `stombuss`, `express`, `industri`, `tram`) with local build-time Valhalla + osmium, independent directions, <=500 m + configured connectors, on-demand review/overlay UI, and single-segment GPX export; real-device Garmin watch acceptance remains manual.
 - [066 - Deterministic category retry journey](066-category-retry-journey.md): wait for failed loading before restoring the network and assert an explicit retry request.
 - [067 - Course action groups and GPX guidance](067-course-action-groups.md): grouped sharing/editing actions, informational handoff notices and Garmin import limitations.
 - [068 - Category retry loading transition](068-category-retry-loading-transition.md): hold mode-triggered failures until loading is rendered, preventing stale unavailable text from satisfying the retry test.
@@ -205,7 +206,6 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 
 ## Future todos
 
-- [064 – Runnable GPX](064-runnable-gpx.md): started, paused with unfinished foundations stashed on 2026-11-01; Gothenburg categories first, local build-time Valhalla, independent directions and connectors within 500 m plus configured longer pairs. UI, publication and validation remain pending; checkpoint and stash reference are in the plan.
 - [052 – Start run mode](052-start-run.md): todo, design agreed; needs Västtrafik API credentials to test.
 - [048 – Västtrafik navigation to start](048-vasttrafik-navigation.md): shelved until a prefill link or the Planera Resa API (052) is available.
 

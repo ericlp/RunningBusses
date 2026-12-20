@@ -4,6 +4,7 @@ import { formatRemovedRoutes, formatReport, validateDataset } from './transit/va
 import { dirname } from 'node:path';
 import { validateSplitAssets } from './transit/validate-split';
 import { validateElevationSidecar } from './transit/elevation';
+import { validateRunnableSidecar } from './transit/runnable';
 
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1];
 const nextPath = arg('next') ?? 'public/data/lines.json';
@@ -22,6 +23,11 @@ if (existsSync(`${dirname(nextPath)}/route-extras-manifest.json`)) {
     await validateElevationSidecar(next, dirname(nextPath));
   } catch (e) {
     report.errors.push(`Elevation sidecar: ${e instanceof Error ? e.message : e}`);
+  }
+  try {
+    await validateRunnableSidecar(next, dirname(nextPath));
+  } catch (e) {
+    report.errors.push(`Runnable sidecar: ${e instanceof Error ? e.message : e}`);
   }
 }
 const text = formatReport(report, next) + formatRemovedRoutes(next, previous);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type Fit, type MapLayer, type MapMarker, type Tone } from './components/MapView';
+import { RUNNABLE_ATTRIBUTION, type RunnableReview } from './domain/runnable';
 import { BuilderPanel, BuilderStrip, CourseList, LineCard, SplitDialog } from './components/Courses';
 import { StatsPanel } from './components/Stats';
 import { sendShareLink } from './components/shareLink';
@@ -175,7 +176,14 @@ export function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(initialView.line);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [elevationPosition, setElevationPosition] = useState<[number, number] | null>(null);
+  const [runnableOverlay, setRunnableOverlay] = useState<RunnableReview | null>(null);
   const showElevationPosition = useCallback((point: [number, number] | null) => setElevationPosition(point), []);
+  const showRunnableOverlay = useCallback((review: RunnableReview | null) => setRunnableOverlay(review), []);
+  const viewRunnableOnMap = useCallback((coords: [number, number][]) => {
+    setFit((prev) => ({ coords, seq: (prev?.seq ?? 0) + 1, topInset: 70 }));
+    setSnap(0);
+    setSheetH(null);
+  }, []);
   const [cardCourseId, setCardCourseId] = useState<string | null>(null);
   const [chooser, setChooser] = useState<ChooserItem[] | null>(null);
   const [showFilters, setShowFilters] = useState(false);
@@ -488,6 +496,8 @@ export function App() {
     setMode(m);
     setChooser(null);
     setSelectedKey(null);
+    setSnap((s) => (s === 0 ? 1 : s));
+    setSheetH(null);
   };
 
   const startBuild = () => {
@@ -736,6 +746,16 @@ export function App() {
         if (selectedCourse) {
           const d = legLayers(selectedCourse.legs);
           layers.push(...d.layers);
+          if (runnableOverlay) {
+            for (const part of runnableOverlay.parts) {
+              if (part.path.status === 'available') {
+                layers.push({ coords: part.path.coordinates, tone: 'runnable', weight: 4, casing: true, opacity: 1 });
+              }
+              for (const dev of part.deviations) {
+                layers.push({ coords: dev, tone: 'deviation', weight: 5, dashed: true, casing: true, opacity: 1 });
+              }
+            }
+          }
           markers = d.markers;
           stops = legStops(selectedCourse.legs);
         }
@@ -743,6 +763,16 @@ export function App() {
         tappable = visible;
         if (selected) {
           layers.push({ coords: selected.coordinates, tone: 'highlight', weight: 6, casing: true, opacity: 1, arrows: true });
+          if (runnableOverlay) {
+            for (const part of runnableOverlay.parts) {
+              if (part.path.status === 'available') {
+                layers.push({ coords: part.path.coordinates, tone: 'runnable', weight: 4, casing: true, opacity: 1 });
+              }
+              for (const dev of part.deviations) {
+                layers.push({ coords: dev, tone: 'deviation', weight: 5, dashed: true, casing: true, opacity: 1 });
+              }
+            }
+          }
           markers = [
             { at: selected.coordinates[0], color: 'start' },
             { at: selected.coordinates[selected.coordinates.length - 1], color: 'end' },
@@ -754,7 +784,7 @@ export function App() {
     if (elevationPosition) markers.push({ at: elevationPosition, color: 'elevation' });
     return { layers, markers, stops, tappable };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, dataset, visible, selected, selectedKey, selectedCourse, courses, others, legs, options, filters, elevationPosition]);
+  }, [mode, dataset, visible, selected, selectedKey, selectedCourse, courses, others, legs, options, filters, elevationPosition, runnableOverlay]);
 
   useEffect(() => {
     if (selectedKey) document.querySelector('.list [aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -1159,6 +1189,8 @@ export function App() {
                   manifest={dataState?.manifest ?? null}
                   catalog={dataState?.catalog ?? null}
                   onElevationPosition={showElevationPosition}
+                  onRunnableOverlay={showRunnableOverlay}
+                  onViewRunnableOnMap={viewRunnableOnMap}
                 />
                 </>
               )}
@@ -1177,6 +1209,9 @@ export function App() {
                       manifest={dataState?.manifest ?? null}
                       catalog={dataState?.catalog ?? null}
                       onElevationPosition={showElevationPosition}
+                      onRunnableOverlay={showRunnableOverlay}
+                      onViewRunnableOnMap={viewRunnableOnMap}
+                      onMessage={setToast}
                     />}
                   <div className="field">
                     <input type="search" placeholder={t('search.placeholder')} aria-label={t('search.placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -1361,6 +1396,7 @@ export function App() {
                 </section>
               )}
               <p className="muted">{t('settings.tiles')}</p>
+              <p className="muted">{RUNNABLE_ATTRIBUTION}</p>
               <p>
                 <a href={REPO_URL} target="_blank" rel="noreferrer">
                   {t('settings.repo')}
