@@ -231,10 +231,36 @@ describe('deviation highlighting and course review', () => {
       passed: 2,
       total: 3,
       missed: ['Korsvägen'],
+      waypoints: [
+        { name: 'Brunnsparken', coord: [11.97, 57.7] },
+        { name: 'Liseberg', coord: [11.98, 57.7] },
+      ],
     });
     const review = await reviewRunnableLine(line, false, [payload]);
     expect(review.stopsPassed).toBe(2);
     expect(review.stopsTotal).toBe(3);
     expect(review.missedStops).toEqual(['Korsvägen']);
+    const gpx = runnableToGpx(line.label, review, {
+      points: [
+        { distanceM: 0, courseDistanceM: 0, elevationM: 10, estimated: false },
+        { distanceM: 200, courseDistanceM: 200, elevationM: 30, estimated: false },
+      ],
+      summary: {
+        ascentM: 20,
+        descentM: 0,
+        lowestM: 10,
+        highestM: 30,
+        steepest200m: null,
+        coveredM: 200,
+        totalM: 200,
+        incomplete: false,
+      },
+    });
+    expect(gpx).toContain('<type>running</type>');
+    expect(gpx).toContain('<wpt lat="57.700000" lon="11.970000"><name>Brunnsparken</name><desc>Line 59</desc></wpt>');
+    expect(gpx).toContain('<wpt lat="57.700000" lon="11.980000"><name>Liseberg</name><desc>Line 59</desc></wpt>');
+    expect(gpx).toContain('<ele>10.0</ele>');
+    expect(gpx).toContain('<ele>30.0</ele>');
+    expect(gpx).not.toContain('Korsvägen');
   });
 });

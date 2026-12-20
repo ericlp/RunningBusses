@@ -390,6 +390,7 @@ export const en: Dict = {
   'runnable.blocked': 'Runnable GPX cannot be exported because one or more parts lack a verified pedestrian path. The original bus-reference GPX remains available.',
   'runnable.download': 'Download runnable GPX',
   'runnable.share': 'Share runnable GPX',
+  'runnable.editExternal': 'Edit in gpx.studio',
   'runnable.showOnMap': 'Show on map',
   'runnable.stops': 'Stops passed: {passed} of {total}',
   'runnable.missedStops': 'Bypassed stops: {stops}',

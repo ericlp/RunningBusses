@@ -55,8 +55,11 @@ try {
   assert.match(download.suggestedFilename(), /-runnable\.gpx$/);
   const gpx = await readFile(await download.path(), 'utf8');
   assert.equal((gpx.match(/<trkseg>/g) ?? []).length, 1, 'exports a single continuous track segment');
+  assert.match(gpx, /<type>running<\/type>/, 'marks GPX track as running');
+  assert.match(gpx, /<wpt[^>]*><name>Start<\/name>/, 'exports passed bus stops as GPX waypoints');
   assert.match(gpx, /11\.979800/, 'includes validated connector geometry');
   assert.match(gpx, /OpenStreetMap contributors, ODbL; routing by Valhalla/, 'includes GPX metadata attribution');
+  assert.equal(await page.getByRole('link', { name: 'Redigera i gpx.studio' }).getAttribute('href'), 'https://gpx.studio/app');
 
   // Build a second course containing line 61 (marked unavailable: access) to verify blocked export
   await page.getByRole('button', { name: 'Skapa bana' }).click();

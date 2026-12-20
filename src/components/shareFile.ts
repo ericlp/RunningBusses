@@ -1,4 +1,5 @@
 import type { Course } from '../domain/course';
+import type { CourseElevation } from '../domain/elevation';
 import { courseToGpx, gpxFileName } from '../domain/gpx';
 import { runnableFileName, runnableToGpx, type RunnableReview } from '../domain/runnable';
 import { t } from '../i18n';
@@ -11,8 +12,8 @@ export interface FileMessage {
 export const makeGpxFile = (course: Course): File =>
   new File([courseToGpx(course)], gpxFileName(course), { type: 'application/gpx+xml' });
 
-export const makeRunnableGpxFile = (course: Course, review: RunnableReview): File =>
-  new File([runnableToGpx(course.name, review)], runnableFileName(course), { type: 'application/gpx+xml' });
+export const makeRunnableGpxFile = (course: Course, review: RunnableReview, elevation?: CourseElevation | null): File =>
+  new File([runnableToGpx(course.name, review, elevation)], runnableFileName(course), { type: 'application/gpx+xml' });
 
 export function canShareFile(file: File): boolean {
   if (!navigator.share || !navigator.canShare) return false;

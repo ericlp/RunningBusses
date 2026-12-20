@@ -390,6 +390,7 @@ export const fr: Dict = {
   'runnable.blocked': 'Le GPX courable ne peut pas être exporté car une ou plusieurs parties n’ont pas de chemin piéton vérifié. Le GPX bus d’origine reste disponible.',
   'runnable.download': 'Télécharger le GPX courable',
   'runnable.share': 'Partager le GPX courable',
+  'runnable.editExternal': 'Modifier dans gpx.studio',
   'runnable.showOnMap': 'Voir sur la carte',
   'runnable.stops': 'Arrêts passés : {passed} sur {total}',
   'runnable.missedStops': 'Arrêts évités : {stops}',

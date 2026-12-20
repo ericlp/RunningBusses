@@ -1,5 +1,6 @@
 import { contentHash, parseAsset } from './catalog';
 import { orientedCoordinates, type Course, type LineLeg } from './course';
+import type { CourseElevation } from './elevation';
 import { haversineM, pathLengthM } from './geo';
 import { gpxFileName } from './gpx';
 import { CATEGORIES, type AssetDescriptor, type Category, type Line } from './types';
@@ -67,6 +68,12 @@ export interface ReviewPart {
   missedStops: string[];
 }
 
+export interface RunnableWaypoint {
+  name: string;
+  coord: [number, number];
+  desc?: string;
+}
+
 export interface RunnableReview {
   parts: ReviewPart[];
   coordinates: Coordinates | null;
@@ -75,6 +82,7 @@ export interface RunnableReview {
   stopsPassed: number;
   stopsTotal: number;
   missedStops: string[];
+  waypoints: RunnableWaypoint[];
 }
 
 export const identityKey = (identity: RouteIdentity): string =>
@@ -253,11 +261,15 @@ export async function parseRunnablePayload(
   return { schemaVersion: 1, category, routes: v.routes, connectors: v.connectors };
 }
 
-/** Point-to-path distance uses segments, not sparsely spaced route vertices. */
-export function distanceToPathM(point: readonly [number, number], path: Coordinates): number {
+/** Projects a point onto the nearest segment of a path, returning the snapped coordinate and distance in metres. */
+export function nearestPointOnPath(
+  point: readonly [number, number],
+  path: Coordinates,
+): { coord: [number, number]; distanceM: number } {
   const kx = 111320 * Math.cos((point[1] * Math.PI) / 180);
   const ky = 110540;
   let best = Infinity;
+  let bestCoord: [number, number] = [path[0][0], path[0][1]];
   for (let i = 1; i < path.length; i++) {
     const ax = (path[i - 1][0] - point[0]) * kx;
     const ay = (path[i - 1][1] - point[1]) * ky;
@@ -265,9 +277,21 @@ export function distanceToPathM(point: readonly [number, number], path: Coordina
     const dy = (path[i][1] - path[i - 1][1]) * ky;
     const denominator = dx * dx + dy * dy;
     const t = denominator === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / denominator));
-    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best) {
+      best = d;
+      bestCoord = [
+        path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t,
+        path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t,
+      ];
+    }
   }
-  return best;
+  return { coord: bestCoord, distanceM: best };
+}
+
+/** Point-to-path distance uses segments, not sparsely spaced route vertices. */
+export function distanceToPathM(point: readonly [number, number], path: Coordinates): number {
+  return nearestPointOnPath(point, path).distanceM;
 }
 
 export function deviationPaths(path: Coordinates, reference: Coordinates, thresholdM = 50): Coordinates[] {
@@ -295,19 +319,25 @@ export function stopCoverage(
   line: Pick<Line, 'via' | 'viaAt'>,
   reversed = false,
   radiusM = STOP_PASS_RADIUS_M,
-): { passed: number; total: number; missed: string[] } {
-  if (!line.viaAt || line.viaAt.length === 0) return { passed: 0, total: 0, missed: [] };
+): { passed: number; total: number; missed: string[]; waypoints: RunnableWaypoint[] } {
+  if (!line.viaAt || line.viaAt.length === 0) return { passed: 0, total: 0, missed: [], waypoints: [] };
   const indices = Array.from({ length: line.viaAt.length }, (_, i) => i);
   if (reversed) indices.reverse();
   let passed = 0;
   const missed: string[] = [];
+  const waypoints: RunnableWaypoint[] = [];
   for (const idx of indices) {
     const coord = line.viaAt[idx];
     const name = line.via[idx] ?? `#${idx + 1}`;
-    if (distanceToPathM(coord, path) <= radiusM) passed++;
-    else missed.push(name);
+    const snapped = nearestPointOnPath(coord, path);
+    if (snapped.distanceM <= radiusM) {
+      passed++;
+      waypoints.push({ name, coord: snapped.coord });
+    } else {
+      missed.push(name);
+    }
   }
-  return { passed, total: indices.length, missed };
+  return { passed, total: indices.length, missed, waypoints };
 }
 
 export async function reviewRunnable(
@@ -336,6 +366,7 @@ export async function reviewRunnable(
   let totalStopsPassed = 0;
   let totalStops = 0;
   const allMissedStops: string[] = [];
+  const waypoints: RunnableWaypoint[] = [];
 
   const append = (
     label: string,
@@ -347,10 +378,20 @@ export async function reviewRunnable(
     const stops =
       path.status === 'available' && leg
         ? stopCoverage(path.coordinates, leg.line, leg.reversed)
-        : { passed: 0, total: 0, missed: [] };
+        : { passed: 0, total: 0, missed: [], waypoints: [] };
     totalStopsPassed += stops.passed;
     totalStops += stops.total;
     allMissedStops.push(...stops.missed);
+    stops.waypoints.forEach((wpt, wptIdx) => {
+      const prev = waypoints.at(-1);
+      const isLegStart = wptIdx === 0 && course.legs.length > 1;
+      const desc = leg ? `${leg.line.label}${isLegStart ? ' · Start' : ''}` : undefined;
+      if (prev && (prev.name === wpt.name || coordinateDistanceM(prev.coord, wpt.coord) <= 30)) {
+        if (isLegStart && desc) prev.desc = prev.desc ? `${prev.desc} → ${desc}` : desc;
+        return;
+      }
+      waypoints.push({ ...wpt, ...(desc ? { desc } : {}) });
+    });
     parts.push({
       label,
       kind,
@@ -401,6 +442,7 @@ export async function reviewRunnable(
       stopsPassed: totalStopsPassed,
       stopsTotal: totalStops,
       missedStops: allMissedStops,
+      waypoints,
     };
   }
 
@@ -419,6 +461,7 @@ export async function reviewRunnable(
     stopsPassed: totalStopsPassed,
     stopsTotal: totalStops,
     missedStops: allMissedStops,
+    waypoints,
   };
 }
 
@@ -440,20 +483,62 @@ export async function reviewRunnableLine(
   return reviewRunnable(synthetic, payloads, missing);
 }
 
+/** Maps optional course elevation samples onto runnable track coordinates by relative distance. */
+export function sampleRunnableElevations(
+  coordinates: Coordinates,
+  elevation: CourseElevation | null | undefined,
+): (number | null)[] | undefined {
+  if (!elevation || elevation.points.length < 2 || elevation.summary.totalM <= 0 || coordinates.length < 2) {
+    return undefined;
+  }
+  const runnableTotal = pathLengthM(coordinates);
+  if (runnableTotal <= 0) return undefined;
+  const pts = elevation.points;
+  const result: (number | null)[] = [];
+  let traversed = 0;
+  let cursor = 0;
+  for (let i = 0; i < coordinates.length; i++) {
+    if (i > 0) traversed += coordinateDistanceM(coordinates[i - 1], coordinates[i]);
+    const targetM = (traversed / runnableTotal) * elevation.summary.totalM;
+    while (cursor < pts.length - 2 && pts[cursor + 1].courseDistanceM < targetM) cursor++;
+    const a = pts[cursor];
+    const b = pts[cursor + 1];
+    if (a.elevationM !== null && b.elevationM !== null) {
+      const span = b.courseDistanceM - a.courseDistanceM;
+      const ratio = span <= 0 ? 0 : Math.max(0, Math.min(1, (targetM - a.courseDistanceM) / span));
+      result.push(a.elevationM + (b.elevationM - a.elevationM) * ratio);
+    } else {
+      result.push(a.elevationM ?? b.elevationM);
+    }
+  }
+  return result.some((v) => v !== null) ? result : undefined;
+}
+
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 
-export function runnableToGpx(name: string, review: RunnableReview): string {
+export function runnableToGpx(name: string, review: RunnableReview, elevation?: CourseElevation | null): string {
   if (!review.coordinates || review.coordinates.length < 2 || review.parts.some((p) => p.path.status !== 'available')) {
     throw new Error('Runnable export is incomplete');
   }
+  const elevations = sampleRunnableElevations(review.coordinates, elevation);
+  const wpts = review.waypoints
+    .map(({ name: wptName, coord: [lon, lat], desc }) =>
+      `  <wpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"><name>${esc(wptName)}</name>${desc ? `<desc>${esc(desc)}</desc>` : ''}</wpt>`,
+    )
+    .join('\n');
   const points = review.coordinates
-    .map(([lon, lat]) => `    <trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`)
+    .map(([lon, lat], i) => {
+      const ele = elevations?.[i];
+      return ele != null
+        ? `    <trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"><ele>${ele.toFixed(1)}</ele></trkpt>`
+        : `    <trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`;
+    })
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Do you wanna chase buses?" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(name)}</name><desc>${esc(`${RUNNABLE_ATTRIBUTION}. Mapped pedestrian access is not a safety guarantee; review before running.`)}</desc></metadata>
-  <trk><name>${esc(name)}</name><trkseg>
+${wpts ? `${wpts}\n` : ''}  <trk><name>${esc(name)}</name><type>running</type><trkseg>
 ${points}
   </trkseg></trk>
 </gpx>

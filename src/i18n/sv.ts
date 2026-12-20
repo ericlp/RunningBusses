@@ -389,6 +389,7 @@ export const sv = {
   'runnable.blocked': 'Löpbar GPX kan inte exporteras eftersom en eller flera delar saknar verifierad gångväg. Den vanliga buss-GPX:en finns fortfarande kvar.',
   'runnable.download': 'Ladda ned löpbar GPX',
   'runnable.share': 'Dela löpbar GPX',
+  'runnable.editExternal': 'Redigera i gpx.studio',
   'runnable.showOnMap': 'Visa på kartan',
   'runnable.stops': 'Hållplatser passerade: {passed} av {total}',
   'runnable.missedStops': 'Förbigångna hållplatser: {stops}',

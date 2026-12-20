@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { loadRunnableExtras } from '../data/routeExtras';
+import { loadElevationProfiles, loadRunnableExtras } from '../data/routeExtras';
 import { formatDistance, type Course } from '../domain/course';
+import { buildCourseElevation, type CourseElevation } from '../domain/elevation';
 import { formatKm } from '../domain/filter';
 import { reviewRunnable, reviewRunnableLine, type RunnableReview, type UnavailableReason } from '../domain/runnable';
 import type { Catalog, CatalogManifest, Line } from '../domain/types';
@@ -26,6 +27,7 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [review, setReview] = useState<RunnableReview | null>(null);
+  const [elevation, setElevation] = useState<CourseElevation | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [sharing, setSharing] = useState(false);
 
@@ -57,11 +59,11 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
   const file = useMemo(() => {
     if (!review?.coordinates || !exportCourse) return null;
     try {
-      return makeRunnableGpxFile(exportCourse, review);
+      return makeRunnableGpxFile(exportCourse, review, elevation);
     } catch {
       return null;
     }
-  }, [exportCourse, review]);
+  }, [exportCourse, review, elevation]);
 
   const previewCoords = useMemo(() => {
     if (!review) return null;
@@ -79,8 +81,19 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
     setReview(null);
     onOverlay(null);
     try {
-      const result = await loadRunnableExtras(manifest, catalog, categories);
+      const routeKeys = exportCourse
+        ? [...new Set(exportCourse.legs.flatMap((leg) => (leg.kind === 'line' ? [leg.line.key] : [])))]
+        : [];
+      const [result, elevationOutcome] = await Promise.all([
+        loadRunnableExtras(manifest, catalog, categories),
+        exportCourse && routeKeys.length
+          ? loadElevationProfiles(manifest, catalog, routeKeys)
+              .then((res) => buildCourseElevation({ legs: exportCourse.legs }, res.profiles))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setStorageError(result.storageError);
+      setElevation(elevationOutcome);
       const next = course
         ? await reviewRunnable(course, result.payloads)
         : line
@@ -204,6 +217,11 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
                       <Icon name="download" />
                       {t('runnable.download')}
                     </button>
+                  )}
+                  {file && (
+                    <a className="chip" href="https://gpx.studio/app" target="_blank" rel="noreferrer">
+                      {t('runnable.editExternal')}
+                    </a>
                   )}
                 </div>
               )}

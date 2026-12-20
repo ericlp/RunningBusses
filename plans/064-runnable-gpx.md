@@ -1,6 +1,6 @@
 # 064 – Runnable GPX
 
-Status: implemented and automatically validated on 2026-12-20; real-device Garmin Connect/watch acceptance remains manual.
+Status: done (implemented, validated, and real-device Garmin Connect import verified on 2026-12-20).
 
 Goal: a GPX that follows the bus route as closely as a runner legally and pleasantly can, on pavements, cycle/foot paths and crossings, avoiding motorways, bus-only tunnels and other places pedestrians may not go. The bus route itself stays the reference for courses, distances and completion.
 
@@ -56,7 +56,7 @@ PLAN.md listed pedestrian routing as out of scope. This plan brings in only this
 - **Published Gothenburg coverage (`npm run data:runnable`, 15.2 s, 2.5 MB total):** `stadsbuss` 79/102 directions (177/177 connectors), `stombuss` 6/10 (6/6 connectors), `express` 0/22 (motorway/bridge routes explicitly unavailable), `industri` 22/68 (27/28 connectors), `tram` 14/28 (14/14 connectors). Validated via `npm run data:validate`.
 - **UI, Map Overlay & i18n (`src/components/RunnablePanel.tsx`, `src/components/MapView.tsx`, `src/components/Courses.tsx`, `src/App.tsx`, `src/i18n/{sv,en,fr}.ts`):** on-demand review panel per selected course, teal runnable overlay and crimson dashed >50 m deviation highlights, leg/connector distance breakdown, explicit blocking reasons, separate runnable GPX download/share actions (original bus-reference GPX retained), and attribution in GPX metadata, review, and Settings/About.
 - **Browser Journey (`e2e/runnable.mjs`):** registered in `e2e/run.mjs`; verifies connected two-leg runnable review, connector inclusion, >50 m deviation notice, single-segment GPX export, blocked unavailable course with original GPX preserved, and zero runtime routing requests.
-- **Manual remaining check:** import a connected two-leg runnable GPX into Garmin Connect and verify the full shape, direction, and distance on a watch.
+- **Real-device acceptance (2026-12-20):** Verified Garmin Connect import of a runnable GPX on hardware. Added snapped/deduplicated `<wpt>` waypoints for passed bus stops (with line/leg-start `<desc>`), `<type>running</type>`, optional Copernicus `<ele>` on `<trkpt>`s, and an external **gpx.studio** editing link for one-off OSM/construction tweaks.
 
 ## Sources (checked 2026-10-31)
 
