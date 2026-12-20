@@ -5,7 +5,18 @@ import { readStored, serveFixture, splitFixture, writeStored } from './data-fixt
 
 const original = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const city = original.lines.find((l) => l.key === '59');
-const regional = original.lines.find((l) => l.category === 'other-bus');
+const regional = original.lines.find((l) => l.category === 'other-bus') ?? {
+  ...city,
+  key: 'vt.9011014405900000',
+  number: '59',
+  label: '59',
+  category: 'other-bus',
+  tags: [],
+  from: 'Regional A',
+  to: 'Regional B',
+  via: ['Regional A', 'Regional B'],
+  viaAt: [city.coordinates[0], city.coordinates.at(-1)],
+};
 const tram = original.lines.find((l) => l.category === 'tram');
 const fixture = { ...original, lines: [city, regional, tram] };
 const categories = ['stadsbuss', 'stombuss', 'express', 'industri', 'other-bus', 'tram', 'ferry'];

@@ -2,6 +2,7 @@
   "feed": "vt",
   "routeIdPrefix": "90110145",
   "agencyIdSuffix": "1418",
+  "includeOtherBuses": false,
   "auditedPublicBuses": {
     "9011014200900000": {
       "number": "9",

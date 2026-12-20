@@ -168,6 +168,24 @@ describe('regional route identity and eligibility', () => {
     expect(() => select(r, [metadata])).toThrow(/Mixed public\/restricted.*audit/);
   });
 
+  it('skips other-bus routes when includeOtherBuses is false while keeping Gothenburg categories and ferries fail-closed', () => {
+    const disabled: RouteConfig = { ...config, includeOtherBuses: false, auditedPublicBuses: publishedConfig.auditedPublicBuses };
+    const regional = row('9011014117100000', '71');
+    const gbgOther = row('9011014551000000', '510');
+    const gbgCity = row('9011014505900000', '59');
+    const ferry = row('9011014528600000', '286', '1000');
+    expect(unclassifiedRoute(regional, disabled, new Map(), aliases)).toBeUndefined();
+    expect(selectRoute(regional, disabled, new Map(), aliases)).toBeUndefined();
+    expect(selectRoute(regional, disabled, new Map([[regional.route_id, line(regional.route_id, '71')]]), aliases)).toBeUndefined();
+    expect(selectRoute(gbgOther, disabled, new Map([[gbgOther.route_id, line(gbgOther.route_id, '510')]]), aliases)).toBeUndefined();
+    expect(selectRoute(row('9011014280200000', '302', '1501'), disabled, new Map(), aliases)).toBeUndefined();
+    expect(selectRoute(gbgCity, disabled, new Map([[gbgCity.route_id, line(gbgCity.route_id, '59')]]), aliases)).toMatchObject({ key: '59', category: 'stadsbuss' });
+    expect(selectRoute(ferry, disabled, new Map([[ferry.route_id, line(ferry.route_id, '286')]]), aliases)).toMatchObject({ key: 'vt.9011014528600000', category: 'ferry' });
+    expect(unclassifiedRoute(gbgCity, disabled, new Map(), aliases)).toBeDefined();
+    expect(() => selectRoute(gbgCity, disabled, new Map(), aliases)).toThrow(/Unclassified bus route/);
+    expect(() => selectRoute(ferry, disabled, new Map(), aliases)).toThrow(/Unclassified ferry route/);
+  });
+
   it('validates downloaded registry data instead of silently treating it as public', () => {
     expect(() => parsePublicLines({})).toThrow(/Invalid/);
     expect(() => parsePublicLines([{ gid: 'x', versions: [{}] }])).toThrow(/Invalid/);

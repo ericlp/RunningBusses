@@ -199,6 +199,7 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 - [077 - Audited public Boras buses](077-audited-boras-buses.md): source-backed approvals for new public lines 9 and 10 ahead of registry publication, retaining exact identities and official classification precedence.
 - [078 - Actionable monthly refresh review](078-transit-refresh-review.md): structured route evidence, failure artifacts, owner notification and explicit removal-review actions.
 - [079 - Exclude temporary replacement buses](079-exclude-replacement-buses.md): replacement-service exclusions take precedence over public classification; existing saved snapshots and ordinary same-number routes remain.
+- [080 - Disable `other-bus` import](080-disable-other-bus-import.md): skip `other-bus` routes at GTFS import time via `config/lines.json` (`includeOtherBuses: false`) while preserving Gothenburg categories, ferries, and existing app support.
 
 ## Future todos
 

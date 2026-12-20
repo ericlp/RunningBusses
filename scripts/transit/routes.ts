@@ -4,6 +4,7 @@ import { categoryOf, type CategoryConfig } from './category';
 export interface RouteConfig {
   routeIdPrefix: string;
   agencyIdSuffix: string;
+  includeOtherBuses?: boolean;
   categories: CategoryConfig;
   auditedPublicBuses?: Record<string, {
     number: string;
@@ -73,9 +74,18 @@ export function isReplacementBus(row: Record<string, string>, registry: Map<stri
     /ersätter|ersättnings(?:buss|trafik)|(?:rail|tram|train)[ -]?replacement|replacement bus|tågbuss|spårvagnsbuss/i.test(descriptions);
 }
 
+function isOtherBus(
+  row: Record<string, string>, config: RouteConfig, aliases: Record<string, string>,
+): boolean {
+  if (row.route_type !== '700' && row.route_type !== '1501') return false;
+  const canonical = aliases[row.route_id] ?? row.route_id;
+  return !canonical.startsWith(config.routeIdPrefix) || !categoryOf(row.route_short_name, config.categories, false);
+}
+
 export function auditedPublicBus(
-  row: Record<string, string>, config: RouteConfig, registry: Map<string, PublicLine>,
+  row: Record<string, string>, config: RouteConfig, registry: Map<string, PublicLine>, aliases: Record<string, string> = {},
 ) {
+  if (config.includeOtherBuses === false && isOtherBus(row, config, aliases)) return undefined;
   if (registry.has(row.route_id)) return undefined;
   const audit = config.auditedPublicBuses?.[row.route_id];
   if (!audit) return undefined;
@@ -88,14 +98,15 @@ export function auditedPublicBus(
 }
 
 export function unclassifiedRoute(
-  row: Record<string, string>, config: RouteConfig, registry: Map<string, PublicLine>,
+  row: Record<string, string>, config: RouteConfig, registry: Map<string, PublicLine>, aliases: Record<string, string> = {},
 ): UnclassifiedRoute | undefined {
   const ferry = row.route_type === '1000' || row.route_type === '4' || row.route_type === '1200';
   if (!row.agency_id.endsWith(config.agencyIdSuffix) ||
       (!ferry && row.route_type !== '700' && row.route_type !== '1501') ||
+      (config.includeOtherBuses === false && isOtherBus(row, config, aliases)) ||
       registry.has(row.route_id) ||
       (!ferry && (isReplacementBus(row, registry) ||
-        auditedPublicBus(row, config, registry)))) return undefined;
+        auditedPublicBus(row, config, registry, aliases)))) return undefined;
   return {
     route_id: row.route_id,
     route_short_name: row.route_short_name,
@@ -118,12 +129,13 @@ export function selectRoute(
   const scoped = canonical.startsWith(config.routeIdPrefix);
   const oldCategory = scoped && !ferry ? categoryOf(row.route_short_name, config.categories, tram) : undefined;
   if (tram && !oldCategory) return undefined;
+  if (!tram && !ferry && !oldCategory && config.includeOtherBuses === false) return undefined;
   if (!tram) {
     const line = registry.get(row.route_id);
     const versions = line && publicVersions(line);
     if (line) {
       if (!versions?.length) return undefined;
-    } else if (ferry || !auditedPublicBus(row, config, registry)) {
+    } else if (ferry || !auditedPublicBus(row, config, registry, aliases)) {
       throw new Error(`Unclassified ${ferry ? 'ferry' : 'bus'} route ${row.route_id} (${row.route_short_name}): absent from the public line registry`);
     }
     const target = aliases[row.route_id] && registry.get(canonical);

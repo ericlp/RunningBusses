@@ -72,9 +72,9 @@ export async function buildTransitData(root = new URL('..', import.meta.url).pat
       console.log(`Excluded temporary replacement bus ${r.route_id} (${r.route_short_name})`);
       continue;
     }
-    const issue = unclassifiedRoute(r, config, registry);
+    const issue = unclassifiedRoute(r, config, registry, aliases);
     if (issue) unclassified.push(issue);
-    const audit = auditedPublicBus(r, config, registry);
+    const audit = auditedPublicBus(r, config, registry, aliases);
     if (audit) console.log(`Using audited public bus ${r.route_id} (${r.route_short_name}): ${audit.source}`);
   }
   if (unclassified.length) {

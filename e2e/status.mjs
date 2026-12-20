@@ -26,7 +26,7 @@ ok((await dot('dot-NotCompleted')) !== (await dot('dot-NotPlanned')), 'planned a
 await p.click('[aria-label="Inställningar"]');
 const sel = p.locator('.modal select', { has: p.locator('option', { hasText: 'Regnbåge' }) });
 await sel.selectOption({ label: 'Regnbåge (en färg per linje)' });
-await p.click('[aria-label="Stäng"]');
+await p.click('.modal [aria-label="Stäng"]');
 ok(await p.locator('.legend').count() === 0, 'no legend in rainbow mode');
 console.log('errors', errs);
 await b.close(); process.exit(fails || errs.length ? 1 : 0);

@@ -15,8 +15,8 @@ function csv(file: string, header: string[], rows: string[][]) {
     .map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\n') + '\n');
 }
 
-function fixture(routes = [city], { shapes = true, timed = true } = {}) {
-  writeFileSync(`${directory}/config/lines.json`, JSON.stringify(config));
+function fixture(routes = [city], { shapes = true, timed = true, includeOtherBuses = true } = {}) {
+  writeFileSync(`${directory}/config/lines.json`, JSON.stringify({ ...config, includeOtherBuses }));
   writeFileSync(`${directory}/config/route-aliases.json`, '{}');
   writeFileSync(`${directory}/.cache/vt/line-info.json`, JSON.stringify(routes.map((route) => ({
     gid: route.id, versions: [{ shortName: route.number, directionName: 'A - B', isPublicTransport: true }],
@@ -211,6 +211,21 @@ describe('GTFS builder publication and service selection', () => {
       });
     }
     await validateSplitAssets(dataset, `${directory}/public/data`);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('skips unclassified and public other-bus routes when includeOtherBuses is false', async () => {
+    const unlistedRegional = { id: '9011014117100000', number: '71', type: '700' };
+    fixture([city, regional, unlistedRegional, ferry], { includeOtherBuses: false });
+    writeFileSync(`${directory}/.cache/vt/line-info.json`, JSON.stringify([city, regional, ferry].map((route) => ({
+      gid: route.id, versions: [{ shortName: route.number, directionName: 'A - B', isPublicTransport: true }],
+    }))));
+    await buildTransitData(`${directory}/`, ['--date=20261007']);
+    const dataset: Dataset = JSON.parse(readFileSync(`${directory}/public/data/lines.json`, 'utf8'));
+    expect(dataset.lines.map((line) => line.key)).toEqual(['59', 'vt.9011014528600000']);
+    await validateSplitAssets(dataset, `${directory}/public/data`);
+    const catalog = JSON.parse(readFileSync(`${directory}/public/data/catalog-manifest.json`, 'utf8'));
+    expect(catalog.categories['other-bus'].count).toBe(0);
     expect(fetch).not.toHaveBeenCalled();
   });
 });

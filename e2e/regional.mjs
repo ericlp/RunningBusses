@@ -4,7 +4,33 @@ import { serveFixture } from './data-fixture.mjs';
 
 const dataset = JSON.parse(readFileSync('public/data/lines.json', 'utf8'));
 const city = dataset.lines.find((l) => l.key === '59');
-const regional = dataset.lines.filter((l) => l.category === 'other-bus' && l.number === '1' && !l.tags.includes('retur')).slice(0, 2);
+const existingRegional = dataset.lines.filter((l) => l.category === 'other-bus' && l.number === '1' && !l.tags.includes('retur')).slice(0, 2);
+const regional = existingRegional.length === 2 ? existingRegional : [
+  {
+    ...city,
+    key: 'vt.9011014200100000',
+    number: '1',
+    label: '1',
+    category: 'other-bus',
+    tags: [],
+    from: 'Borås C',
+    to: 'Sjöbo',
+    via: ['Borås C', 'Sjöbo'],
+    viaAt: [city.coordinates[0], city.coordinates.at(-1)],
+  },
+  {
+    ...city,
+    key: 'vt.9011014301100000',
+    number: '1',
+    label: '1',
+    category: 'other-bus',
+    tags: [],
+    from: 'Skövde C',
+    to: 'Kärnsjukhuset',
+    via: ['Skövde C', 'Kärnsjukhuset'],
+    viaAt: [city.coordinates[0], city.coordinates.at(-1)],
+  },
+];
 const tram = dataset.lines.find((l) => l.category === 'tram');
 if (!city || !tram || regional.length !== 2) throw new Error('Regional journey needs a city line, tram and two distinct regional lines numbered 1');
 const fixture = { ...dataset, lines: [city, ...regional, tram] };
