@@ -20,7 +20,8 @@ repository and choose **Dev Containers: Reopen in Container**. Setup installs
 the exact Node version from `mise.toml`, locked npm dependencies, Chromium and
 its Linux dependencies. Run `npm run check` in the container terminal, or
 `npm run dev -- --host 0.0.0.0` and open forwarded port 5173. Port 4173 is also
-forwarded, but must remain free when starting browser journeys.
+forwarded for manual `npm run preview` sessions; browser journeys use their own
+ephemeral loopback port.
 
 The container includes GitHub CLI, osmium and Docker-in-Docker for future
 local runnable-GPX preparation. It uses a dedicated nested Docker daemon,
@@ -48,12 +49,30 @@ remove these caches.
 Browser journeys run with **two isolated workers** by default and print
 per-journey durations. Use `npm run e2e -- --workers=1` for a serial run, or
 `npm run e2e -- courses backup` for selected journeys. `--workers=1..4` (or
-`E2E_WORKERS`) bounds concurrency. The runner starts its own preview on port
-4173 on IPv4 loopback, waits for readiness, rejects an occupied port and cleans up its processes.
+`E2E_WORKERS`) bounds concurrency. The runner starts its own preview on an
+ephemeral IPv4 loopback port (`127.0.0.1:0`), passes `E2E_URL` / `E2E_PORT` to
+each journey, waits for readiness and cleans up its processes. Standalone manual
+runs of a single journey script still default to `http://localhost:4173/`.
 Build first after changing application code. Ordinary UI journeys use small
 deterministic data and intercepted tiles; publication, offline and tile-cache
 journeys retain their specialized fixtures. Timer-specific journeys advance
 the browser clock rather than waiting in real time.
+
+### Git worktrees
+
+For larger or parallel tasks, use a dedicated worktree on a feature branch under
+`.worktrees/` (gitignored and inside the devcontainer bind mount):
+
+```sh
+git worktree add .worktrees/<name> -b <branch>
+cd .worktrees/<name> && npm ci
+```
+
+Playwright's Chromium cache is shared across worktrees, and `npm run e2e` uses an
+ephemeral port so worktrees can run journeys independently. Copy or symlink
+`.env` and `.cache/vt/` if you need to run `npm run data`, reconcile
+`plans/NNN-title.md` numbering when rebasing, and clean up with
+`git worktree remove .worktrees/<name>` after merging.
 
 Copilot CLI loads this repository's Playwright MCP configuration from `.github/mcp.json`. After installing dependencies, run `npx playwright install chromium`. The launcher resolves the browser from the project's Playwright installation, without machine-specific paths. MCP browsers run headless with isolated storage, and output is saved under `.cache/playwright-mcp/`.
 

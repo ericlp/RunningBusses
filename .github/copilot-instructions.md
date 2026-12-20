@@ -7,13 +7,14 @@ Static, phone-first React + TypeScript + Vite + Leaflet site for planning runs a
 Node 24 via mise (`mise install`, `mise exec -- npm ci`).
 
 - `npm run dev` – dev server
+- `npm run check` – full CI validation pipeline: typecheck, unit tests, dataset validation, production build, and all browser journeys (`--workers=2`)
 - `npm run typecheck` – `tsc --noEmit`
 - `npm test` – Vitest (`src/**/*.test.ts`, `scripts/**/*.test.ts`, `e2e/runner.test.mjs`)
   - Single file: `npx vitest run src/domain/course.test.ts`; single test: `npx vitest run -t "name"`
 - `npm run build` – typecheck + production build to `dist/`
-- `npm run e2e` – Playwright journeys against `vite preview` on port 4173. Requires `npm run build` first and `npx playwright install chromium`.
-  - Two isolated workers by default, with per-journey timings. `npm run e2e -- --workers=1` runs serially; `npm run e2e -- courses backup` runs selected journeys. The runner starts and cleans up its own preview; port 4173 must be free.
-  - The journeys listed in `e2e/run.mjs` are plain scripts, not a test framework; add new ones to that list. Ordinary UI journeys use `e2e/setup.mjs` for deterministic data/tiles and page-error checks.
+- `npm run e2e` – Playwright journeys against a runner-managed `vite preview` on an ephemeral `127.0.0.1` port. Requires `npm run build` first and `npx playwright install chromium`.
+  - Two isolated workers by default, with per-journey timings. `npm run e2e -- --workers=1` runs serially; `npm run e2e -- courses backup` runs selected journeys. The runner starts and cleans up its own preview and passes `E2E_URL` / `E2E_PORT` to each journey (standalone manual runs default to `http://localhost:4173/`).
+  - The journeys listed in `e2e/run.mjs` are plain scripts, not a test framework; add new ones to that list. Ordinary UI journeys use `e2e/setup.mjs` (`baseUrl`, deterministic data/tiles, page-error checks).
 - `npm run data` – rebuild `public/data/` from the Trafiklab GTFS feed (needs `TRAFIKLAB_API_KEY` in `.env`; never commit it)
   - Reuses `.cache/vt/` when present; `npm run data -- --download` fetches a fresh feed. `--date=YYYYMMDD` selects the reference service day.
 - `npm run data:validate -- --previous=old-lines.json` – validate a rebuilt dataset
@@ -47,4 +48,5 @@ Playwright MCP is configured for this repository in `.github/mcp.json`. Its laun
 - Any user-visible string goes into all three i18n dictionaries.
 - New localStorage keys use the `rb.` prefix (e.g. `rb.filters`, `rb.sort`); preserve existing unprefixed `lang` and `radiusM` keys for compatibility. Stored preferences are validated on load and fall back to defaults. URL hash state: `#line=<key>`, `#mode=plan`, `#sync=` (share link, consumed first).
 - Design lives in `plans/`: `PLAN.md` is frozen except for corrections; each change gets a small `plans/NNN-title.md` linked from PLAN.md's "Change plans". Read the relevant plan before changing a feature.
-- Commit each feature or fix separately (one logical change per commit, with its plan, tests and i18n keys), not as one large commit. E2E journeys count as tests: before every commit run `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e`, and commit only when all pass. New user-visible features get a journey in `e2e/` (added to `e2e/run.mjs`).
+- For larger or parallel tasks, prefer a dedicated git worktree on a feature branch under `.worktrees/<name>` (gitignored, and inside the devcontainer bind mount so it persists across container rebuilds). Bootstrap a new worktree with `npm ci` (Playwright's browser cache is shared across worktrees); copy or symlink `.env` and `.cache/vt/` only if running `npm run data`. Reconcile `plans/NNN-title.md` numbering when rebasing, and remove the worktree (`git worktree remove`) after merging.
+- Commit each feature or fix separately (one logical change per commit, with its plan, tests and i18n keys), not as one large commit. E2E journeys count as tests: before every commit run `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` (or `npm run check`), and commit only when all pass. New user-visible features get a journey in `e2e/` (added to `e2e/run.mjs`).
