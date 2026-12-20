@@ -120,7 +120,12 @@ try {
     assert.deepEqual(previewA11y.violations.map((violation) => violation.id), []);
     await page.waitForFunction(() => [...document.querySelectorAll('dialog button')].some((button) => button.textContent === 'Prepare image' && !button.disabled));
     await page.waitForLoadState('networkidle');
-    assert(tiles.length - previousTiles <= 12, 'only the bounded visible preview tiles are requested');
+    const previewTiles = tiles.slice(previousTiles);
+    assert(previewTiles.length <= 12, 'only the bounded visible preview tiles are requested');
+    if (scenario.mode === 'map' && scenario.width === 360) {
+      const zooms = previewTiles.map((url) => Number(url.match(/\/(\d+)\/\d+\/\d+\.png/)?.[1]));
+      assert(zooms.length > 0 && zooms.every((z) => z >= 14), `narrow phone preview requests 2x tile density (got zooms ${zooms.join(',')})`);
+    }
     let beforeExport = tiles.length;
     if (scenario.mode === 'map' && scenario.width === 360) {
       await page.evaluate(() => {

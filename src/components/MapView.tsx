@@ -93,10 +93,22 @@ export function CourseMapPreview({ paths, start, end, onSnapshot }: {
       onSnapshot({ width: 540, height: 400, zoom: 0, origin: [0, 0], tiles: [], complete: false, pending: false, filter: 'none' });
       return () => m.remove();
     }
+    const dense = el.current!.clientWidth <= 384;
+    const scale = dense ? 2 : 1;
+    const zoomOffset = dense ? 1 : 0;
     m.fitBounds(L.latLngBounds(toLatLngs(coordinates)), { padding: [24, 24], maxZoom: 15, animate: false });
-    const layer = L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19, crossOrigin: true, keepBuffer: 0, updateWhenIdle: true });
+    const layer = L.tileLayer(TILES, {
+      attribution: ATTRIBUTION,
+      maxZoom: 19 - zoomOffset,
+      tileSize: dense ? 128 : 256,
+      zoomOffset,
+      crossOrigin: true,
+      keepBuffer: 0,
+      updateWhenIdle: true,
+    });
     const records = new Map<string, { image: HTMLImageElement; state: 'loading' | 'ready' | 'failed' }>();
     const key = ({ x, y, z }: { x: number; y: number; z: number }) => `${z}/${x}/${y}`;
+    const tileKey = (coords: L.Coords) => key({ x: coords.x, y: coords.y, z: coords.z + zoomOffset });
     let moving = false;
     let timedOut = false;
     let deadline = 0;
@@ -105,12 +117,17 @@ export function CourseMapPreview({ paths, start, end, onSnapshot }: {
       const size = m.getSize();
       if (!size.x || !size.y) { onSnapshot(null); return; }
       const origin = m.getPixelOrigin().add(m.containerPointToLayerPoint([0, 0]));
-      const viewport: CardViewport = { width: size.x, height: size.y, zoom: m.getZoom(), origin: [origin.x, origin.y] };
+      const viewport: CardViewport = {
+        width: size.x * scale,
+        height: size.y * scale,
+        zoom: m.getZoom() + zoomOffset,
+        origin: [origin.x * scale, origin.y * scale],
+      };
       const slots = cardTiles(viewport);
       const tiles = slots.flatMap((slot) => {
         const record = records.get(key(slot));
         return record?.state === 'ready' && record.image.complete && record.image.naturalWidth
-          ? [{ image: record.image, x: slot.x * 256 - origin.x, y: slot.y * 256 - origin.y }] : [];
+          ? [{ image: record.image, x: slot.x * 256 - viewport.origin[0], y: slot.y * 256 - viewport.origin[1] }] : [];
       });
       const pending = !timedOut && slots.some((slot) => !records.has(key(slot)) || records.get(key(slot))?.state === 'loading');
       if (!pending) window.clearTimeout(deadline);
@@ -130,19 +147,19 @@ export function CourseMapPreview({ paths, start, end, onSnapshot }: {
       }, 15000);
     };
     layer.on('tileloadstart', (event: L.TileEvent) => {
-      records.set(key(event.coords), { image: event.tile, state: 'loading' });
+      records.set(tileKey(event.coords), { image: event.tile, state: 'loading' });
       publish();
     });
     layer.on('tileload', (event: L.TileEvent) => {
-      records.set(key(event.coords), { image: event.tile, state: 'ready' });
+      records.set(tileKey(event.coords), { image: event.tile, state: 'ready' });
       publish();
     });
     layer.on('tileerror', (event: L.TileErrorEvent) => {
-      records.set(key(event.coords), { image: event.tile, state: 'failed' });
+      records.set(tileKey(event.coords), { image: event.tile, state: 'failed' });
       console.warn('Course card visible tile failed:', event.coords, event.error);
       publish();
     });
-    layer.on('tileunload', (event: L.TileEvent) => { records.delete(key(event.coords)); });
+    layer.on('tileunload', (event: L.TileEvent) => { records.delete(tileKey(event.coords)); });
     m.on('movestart zoomstart', () => { moving = true; onSnapshot(null); });
     m.on('moveend', () => { moving = false; armDeadline(); publish(); });
     for (const path of paths) {

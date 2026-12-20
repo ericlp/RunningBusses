@@ -1,6 +1,6 @@
 # 061 – Shareable course card
 
-Status: implemented and automatically validated. Native phone sharing remains a real-device acceptance check.
+Status: done. Native phone sharing verified on iPhone (2026-12-20), with 2× tile density added for narrow phone previews to avoid blurry upscaled map backgrounds.
 
 Goal: "Dela bild" on a course makes a Strava-style image of the course and shares it (Web Share with files) or downloads it as a PNG. Works offline and without a backend.
 

@@ -44,6 +44,8 @@ function drawCard(model: CourseCardModel, snapshot: CardMapSnapshot | null, colo
   ctx.clip();
   const viewport = withMap && snapshot ? snapshot : fitCardViewport(model.paths);
   if (withMap && snapshot) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.filter = colors.tileFilter;
     try {
       for (const tile of snapshot.tiles) {
