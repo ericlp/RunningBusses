@@ -204,6 +204,7 @@ Phase 0 has been done and building starts with Phase 1; this file is now frozen 
 - [080 - Disable `other-bus` import](080-disable-other-bus-import.md): skip `other-bus` routes at GTFS import time via `config/lines.json` (`includeOtherBuses: false`) while preserving Gothenburg categories, ferries, and existing app support.
 - [082 - Isolate active course on the map](082-isolate-active-course.md): toggle to hide all other routes on the map while viewing a selected course in Plan mode (`rb.soloCourse`).
 - [081 - Ephemeral port for browser journeys](081-e2e-ephemeral-port.md): bind `vite preview` on `127.0.0.1:0` in `e2e/run.mjs` and pass `E2E_URL`/`E2E_PORT` to journeys so parallel worktrees and local previews never collide on port 4173.
+- [087 - Trim tour steps and copy](087-trim-tour.md): shorten the first-visit tour from 11 to 9 steps and tighten step copy from feature inventories to concise orientation across `sv`, `en` and `fr`.
 
 ## Future todos
 

@@ -17,9 +17,7 @@ export const TOUR_STEPS: TourStep[] = [
   { target: '.filter-panel', mode: 'browse', filters: true },
   { target: '.sheet', mode: 'plan' },
   { target: '.sheet', mode: 'plan' },
-  { target: '.sheet', mode: 'plan' },
   { target: '.tools .tool:last-child', mode: 'browse' },
-  {},
   {},
 ];
 

@@ -4,6 +4,7 @@ import { fr } from './fr';
 import { currentLang, detectLang, lineLabel, localeTag, resolveLang, setLangPref, t, tn } from './index';
 import { sv } from './sv';
 import { formatKm } from '../domain/filter';
+import { TOUR_STEPS } from '../components/Tour';
 
 afterEach(() => setLangPref('auto'));
 
@@ -33,6 +34,11 @@ describe('dictionaries', () => {
       expect(ph(en[k]), k).toBe(ph(sv[k]));
       expect(ph(fr[k]), k).toBe(ph(sv[k]));
     }
+  });
+  it('provide title and body keys matching TOUR_STEPS', () => {
+    const stepKeys = Object.keys(sv).filter((k) => /^tour\.s\d+\.(title|body)$/.test(k)).sort();
+    const expected = TOUR_STEPS.flatMap((_, i) => [`tour.s${i}.title`, `tour.s${i}.body`]).sort();
+    expect(stepKeys).toEqual(expected);
   });
 });
 
