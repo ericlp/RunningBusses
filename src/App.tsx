@@ -8,6 +8,7 @@ import { CourseCard } from './components/CourseCard';
 import type { FileMessage } from './components/shareFile';
 import { loadDataset, type CategoryData, type DataState } from './data/dataset';
 import {
+  AuthRequiredError,
   DEFAULT_RADIUS_M,
   STORAGE_MODE,
   ServerUnreachableError,
@@ -19,6 +20,15 @@ import {
   type StateSnapshotSummary,
   type UserStoreApi,
 } from './data/store';
+import {
+  fetchMe,
+  inviteTokenFromSearch,
+  type AuthMember,
+  type AuthPasskey,
+  type AuthUser,
+} from './data/auth';
+import { AuthGate } from './components/AuthGate';
+import { GroupSettings } from './components/GroupSettings';
 import {
   courseStats,
   legEnd,
@@ -175,6 +185,15 @@ export function App() {
   const persistedDraft = useRef<Draft | null>(null);
   const [writeConflict, setWriteConflict] = useState(false);
   const [serverUnreachable, setServerUnreachable] = useState(false);
+  const [authStatus, setAuthStatus] = useState<'local' | 'loading' | 'authenticated' | 'unauthenticated' | 'unreachable'>(
+    STORAGE_MODE === 'remote' ? 'loading' : 'local',
+  );
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authMembers, setAuthMembers] = useState<AuthMember[]>([]);
+  const [authPasskeys, setAuthPasskeys] = useState<AuthPasskey[]>([]);
+  const initialInviteToken = useRef<string | null>(
+    STORAGE_MODE === 'remote' ? inviteTokenFromSearch(location.search) : null,
+  );
   const [snapshots, setSnapshots] = useState<StateSnapshotSummary[] | null>(null);
   const [snapshotsError, setSnapshotsError] = useState(false);
   const [restoringSnapshot, setRestoringSnapshot] = useState<number | null>(null);
@@ -272,14 +291,76 @@ export function App() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (STORAGE_MODE === 'remote' && err instanceof ServerUnreachableError) {
+        if (err instanceof AuthRequiredError) {
+          setAuthUser(null);
+          setAuthStatus('unauthenticated');
+        } else if (STORAGE_MODE === 'remote' && err instanceof ServerUnreachableError) {
           setServerUnreachable(true);
         } else {
           setToast(t('toast.loadCourses'));
         }
       });
-    void loadInitialUserState();
+    if (STORAGE_MODE === 'remote') {
+      void fetchMe()
+        .then((me) => {
+          if (cancelled) return;
+          if (!me.authenticated) {
+            setAuthUser(null);
+            setAuthStatus('unauthenticated');
+            return;
+          }
+          setAuthUser(me.user);
+          setAuthMembers(me.members);
+          setAuthPasskeys(me.passkeys);
+          setAuthStatus('authenticated');
+          void loadInitialUserState();
+        })
+        .catch(() => {
+          if (!cancelled) setAuthStatus('unreachable');
+        });
+    } else {
+      void loadInitialUserState();
+    }
     return () => { cancelled = true; unsubscribe?.(); };
+  }, []);
+
+  const refreshAuthAndLoad = useCallback(() => {
+    setAuthStatus('loading');
+    void fetchMe()
+      .then((me) => {
+        if (!me.authenticated) {
+          setAuthUser(null);
+          setAuthStatus('unauthenticated');
+          return;
+        }
+        setAuthUser(me.user);
+        setAuthMembers(me.members);
+        setAuthPasskeys(me.passkeys);
+        setAuthStatus('authenticated');
+        void userStore.current.load()
+          .then(({ courses: c, draft: d, people: p, log: lg }) => {
+            persistedDraft.current = d;
+            setCourses(c);
+            setLog(lg);
+            setStoredPeople(p);
+            const stale = d?.editingId && !c.some((x) => x.id === d.editingId && x.status !== 'Completed');
+            setDraft(stale ? null : d);
+            setWriteConflict(false);
+            setServerUnreachable(false);
+            setReady(true);
+          })
+          .catch((err) => {
+            if (err instanceof AuthRequiredError) {
+              setAuthUser(null);
+              setAuthStatus('unauthenticated');
+            } else if (err instanceof ServerUnreachableError) {
+              setServerUnreachable(true);
+            } else {
+              setToast(t('toast.loadCourses'));
+            }
+          });
+      })
+      .catch(() => setAuthStatus('unreachable'));
   }, []);
 
   const retryServerLoad = useCallback(() => {
@@ -296,7 +377,10 @@ export function App() {
         setReady(true);
       })
       .catch((err) => {
-        if (err instanceof ServerUnreachableError) setServerUnreachable(true);
+        if (err instanceof AuthRequiredError) {
+          setAuthUser(null);
+          setAuthStatus('unauthenticated');
+        } else if (err instanceof ServerUnreachableError) setServerUnreachable(true);
         else setToast(t('toast.loadCourses'));
       });
   }, []);
@@ -319,7 +403,10 @@ export function App() {
           setDraft((prev) => (prev?.editingId && !next.courses.some((x) => x.id === prev.editingId && x.status !== 'Completed') ? null : prev));
         })
         .catch((err) => {
-          if (err instanceof ServerUnreachableError) setServerUnreachable(true);
+          if (err instanceof AuthRequiredError) {
+            setAuthUser(null);
+            setAuthStatus('unauthenticated');
+          } else if (err instanceof ServerUnreachableError) setServerUnreachable(true);
         });
     };
     const onVisibility = () => { if (document.visibilityState === 'visible') refreshFromServer(); };
@@ -343,6 +430,15 @@ export function App() {
   useEffect(() => {
     if (showSettings && STORAGE_MODE === 'remote' && ready) {
       loadSnapshots();
+      void fetchMe()
+        .then((me) => {
+          if (me.authenticated) {
+            setAuthUser(me.user);
+            setAuthMembers(me.members);
+            setAuthPasskeys(me.passkeys);
+          }
+        })
+        .catch(() => {});
     }
   }, [showSettings, ready, loadSnapshots]);
 
@@ -407,7 +503,10 @@ export function App() {
 
   const people = useMemo(() => knownPeople(storedPeople, courses), [storedPeople, courses]);
   const reportSaveError = (error: unknown, key: Key = 'toast.save') => {
-    if (error instanceof WriteConflict) setWriteConflict(true);
+    if (error instanceof AuthRequiredError) {
+      setAuthUser(null);
+      setAuthStatus('unauthenticated');
+    } else if (error instanceof WriteConflict) setWriteConflict(true);
     else if (STORAGE_MODE === 'remote' && error instanceof ServerUnreachableError) {
       setServerUnreachable(true);
       setToast(t('storage.serverUnreachable'));
@@ -766,7 +865,11 @@ export function App() {
     if (c.status !== 'Completed') {
       // start from this course's earlier runners, else from whoever ran the latest completed course
       const last = [...courses].filter((x) => x.status === 'Completed' && x.participants?.length).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))[0];
-      setCompleting({ course: c, date: today(), participants: c.participants ?? last?.participants ?? [], newName: '', editOnly: false });
+      const base = c.participants ?? last?.participants ?? [];
+      const initial = authUser && !base.some((p) => p.toLowerCase() === authUser.personName.toLowerCase())
+        ? [authUser.personName, ...base]
+        : base;
+      setCompleting({ course: c, date: today(), participants: initial, newName: '', editOnly: false });
       return;
     }
     if (!confirm(t('confirm.uncomplete', { name: c.name }))) return;
@@ -941,34 +1044,40 @@ export function App() {
     ? t('strip.editingCourse', { name: draft.name.trim() || courses.find((c) => c.id === draft.editingId)?.name || t('course.baseName') })
     : t('strip.newCourse');
 
+  const authBlocked = STORAGE_MODE === 'remote' && authStatus !== 'authenticated';
+
   return (
     <div className={`app${mode === 'build' ? ' mode-build' : ''}`}>
       <header className="topbar" onClick={() => showSettings && setShowSettings(false)}>
         <h1>{t('app.title')}</h1>
-        {mode === 'build' ? (
-          <span className="mode-title">{buildTitle}</span>
-        ) : (
-          <div className="segmented" role="group" aria-label={t('nav.mode')}>
-            <button aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
-              {t('nav.map')}
-            </button>
-            <button aria-pressed={mode === 'plan'} onClick={() => switchMode('plan')}>
-              {t('nav.plan')}
-            </button>
-          </div>
+        {!authBlocked && (
+          <>
+            {mode === 'build' ? (
+              <span className="mode-title">{buildTitle}</span>
+            ) : (
+              <div className="segmented" role="group" aria-label={t('nav.mode')}>
+                <button aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
+                  {t('nav.map')}
+                </button>
+                <button aria-pressed={mode === 'plan'} onClick={() => switchMode('plan')}>
+                  {t('nav.plan')}
+                </button>
+              </div>
+            )}
+            <div className="tools">
+              <button className="tool" data-filter-toggle aria-pressed={showFilters} aria-expanded={showFilters} onClick={() => setShowFilters((s) => !s)}>
+                {t('nav.filter')}
+                {activeFilters > 0 && <span className="count">{activeFilters}</span>}
+              </button>
+              <button className="tool" aria-label={t('nav.settings')} onClick={(e) => {
+                  e.stopPropagation();
+                  setShowSettings((s) => !s);
+                }}>
+                ⚙
+              </button>
+            </div>
+          </>
         )}
-        <div className="tools">
-          <button className="tool" data-filter-toggle aria-pressed={showFilters} aria-expanded={showFilters} onClick={() => setShowFilters((s) => !s)}>
-            {t('nav.filter')}
-            {activeFilters > 0 && <span className="count">{activeFilters}</span>}
-          </button>
-          <button className="tool" aria-label={t('nav.settings')} onClick={(e) => {
-              e.stopPropagation();
-              setShowSettings((s) => !s);
-            }}>
-            ⚙
-          </button>
-        </div>
       </header>
       {writeConflict && (
         <div className="write-conflict" role="alert">
@@ -985,7 +1094,18 @@ export function App() {
         </div>
       )}
       <main className="main">
-        {error && !dataset ? (
+        {STORAGE_MODE === 'remote' && authStatus === 'loading' ? (
+          <div className="status">{t('load.loading')}</div>
+        ) : STORAGE_MODE === 'remote' && authStatus === 'unreachable' ? (
+          <div className="status">
+            <div>
+              <p>{t('storage.serverUnreachable')}</p>
+              <button className="chip" onClick={refreshAuthAndLoad}>{t('load.retry')}</button>
+            </div>
+          </div>
+        ) : STORAGE_MODE === 'remote' && authStatus === 'unauthenticated' ? (
+          <AuthGate initialInviteToken={initialInviteToken.current} onAuthenticated={refreshAuthAndLoad} />
+        ) : error && !dataset ? (
           <div className="status">
             <div>
               <p>{t('load.error')}</p>
@@ -1383,7 +1503,17 @@ export function App() {
 
               {mode === 'plan' && (
                 <>
-                <StatsPanel courses={courses} lines={catalogue} people={people} log={log} categories={progressCategories} onAddPerson={(n) => void addPersonName(n)} onRemovePerson={(n) => void removePersonName(n)} />
+                <StatsPanel
+                  courses={courses}
+                  lines={catalogue}
+                  people={people}
+                  log={log}
+                  categories={progressCategories}
+                  onAddPerson={(n) => void addPersonName(n)}
+                  onRemovePerson={(n) => void removePersonName(n)}
+                  currentUserName={authUser?.personName ?? null}
+                  memberNames={STORAGE_MODE === 'remote' ? authMembers.map((m) => m.personName) : undefined}
+                />
                 <CourseList
                   courses={courses}
                   selectedId={selectedCourseId}
@@ -1605,6 +1735,24 @@ export function App() {
                   </button>
                 </div>
               </section>
+              {STORAGE_MODE === 'remote' && authUser && (
+                <GroupSettings
+                  user={authUser}
+                  members={authMembers}
+                  passkeys={authPasskeys}
+                  onMembersChange={setAuthMembers}
+                  onPasskeysChange={setAuthPasskeys}
+                  onSignedOut={() => {
+                    setShowSettings(false);
+                    setAuthUser(null);
+                    setAuthMembers([]);
+                    setAuthPasskeys([]);
+                    setReady(false);
+                    setAuthStatus('unauthenticated');
+                  }}
+                  onToast={(msg) => setToast(msg)}
+                />
+              )}
               <BackupSection courses={courses} people={people} log={log} radiusM={radiusM} feedVersion={dataset.feedVersion} incoming={incoming} onConsumed={() => setIncoming(null)} onImported={openImported} onApply={applyImport} loadRecoveryCourses={async () => (await userStore.current.loadRecovery())?.courses ?? null} />
               {STORAGE_MODE === 'remote' && userStore.current.listSnapshots && (
                 <section className="settings-group" aria-label={t('snapshots.title')}>

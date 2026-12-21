@@ -3,12 +3,19 @@ import path from 'node:path';
 export interface ServerConfig {
   publicUrl: URL;
   origin: string;
+  rpID: string;
+  rpName: string;
+  secureCookie: boolean;
+  sessionCookieName: string;
+  sessionTtlMs: number;
+  inviteTtlMs: number;
+  challengeTtlMs: number;
+  bootstrapInvite?: string;
   port: number;
   host: string;
   dataDir: string;
   distDir: string;
   maxBodyBytes: number;
-  allowUnauthenticatedDev: boolean;
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
@@ -47,25 +54,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     throw new Error(`Invalid PORT: "${portRaw}".`);
   }
 
-  const allowUnauthenticatedDev = env.ALLOW_UNAUTHENTICATED_DEV === 'true';
-  if (!allowUnauthenticatedDev) {
-    throw new Error(
-      'Passkey authentication (plan 085) is not yet enabled. Set ALLOW_UNAUTHENTICATED_DEV=true only for local development.',
-    );
-  }
-
   const host = env.HOST?.trim() || '0.0.0.0';
   const dataDir = path.resolve(env.DATA_DIR?.trim() || '/data');
   const distDir = path.resolve(env.DIST_DIR?.trim() || 'dist');
+  const secureCookie = publicUrl.protocol === 'https:';
+  const bootstrapInvite = env.BOOTSTRAP_INVITE?.trim() || undefined;
 
   return {
     publicUrl,
     origin: publicUrl.origin,
+    rpID: publicUrl.hostname,
+    rpName: 'RunningBusses',
+    secureCookie,
+    sessionCookieName: secureCookie ? '__Host-rb_session' : 'rb_session',
+    sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+    inviteTtlMs: 24 * 60 * 60 * 1000,
+    challengeTtlMs: 5 * 60 * 1000,
+    bootstrapInvite,
     port,
     host,
     dataDir,
     distDir,
     maxBodyBytes: 4 * 1024 * 1024,
-    allowUnauthenticatedDev,
   };
 }

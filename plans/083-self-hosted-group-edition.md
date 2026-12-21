@@ -1,6 +1,6 @@
 # 083 – Self-hosted group edition (umbrella plan)
 
-Status: todo (roadmap agreed; broken into two lean phases below).
+Status: done (Phases 1 and 2 implemented and validated).
 
 Goal: ship a **parallel, self-hosted release** of RunningBusses backed by SQLite and passkey login so a running group can share courses, progress, and completion history without passing backup files or share links around — while keeping the existing static GitHub Pages site completely unchanged.
 

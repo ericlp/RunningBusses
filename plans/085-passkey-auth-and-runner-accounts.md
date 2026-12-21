@@ -1,6 +1,6 @@
 # 085 – Passkey auth, invite codes & runner accounts
 
-Status: todo (Phase 2 of [083 – Self-hosted group edition](083-self-hosted-group-edition.md); depends on [084](084-storage-adapter-and-server-skeleton.md)).
+Status: done (Phase 2 of [083 – Self-hosted group edition](083-self-hosted-group-edition.md); depends on [084](084-storage-adapter-and-server-skeleton.md)).
 
 Goal: gate a self-hosted instance behind WebAuthn passkeys and single-use invite codes with zero third-party OAuth setup, linking each account 1-to-1 to a runner name in `people`.
 

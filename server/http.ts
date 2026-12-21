@@ -1,8 +1,21 @@
+import { randomUUID } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
+import {
+  RateLimiter,
+  buildClearSessionCookie,
+  buildSessionCookie,
+  createLoginOptions,
+  createRegistrationOptions,
+  formatUser,
+  parseCookie,
+  verifyLogin,
+  verifyRegistration,
+} from './auth.js';
 import type { ServerConfig } from './config.js';
-import type { StateDb } from './db.js';
+import { sha256Hex, type StateDb, type UserRecord } from './db.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -260,8 +273,36 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string
   stream.pipe(res);
 }
 
-export function createAppServer(config: ServerConfig, db: StateDb): http.Server {
+export interface AppServerOptions {
+  authRateLimit?: { maxRequests: number; windowMs: number };
+}
+
+export function createAppServer(
+  config: ServerConfig,
+  db: StateDb,
+  options: AppServerOptions = {},
+): http.Server {
   const distRoot = path.resolve(config.distDir);
+  const authLimiter = new RateLimiter(
+    options.authRateLimit?.maxRequests ?? 30,
+    options.authRateLimit?.windowMs ?? 60_000,
+  );
+
+  const getSessionUser = (req: IncomingMessage): UserRecord | null => {
+    const token = parseCookie(req.headers.cookie, config.sessionCookieName);
+    return db.getSessionUser(token);
+  };
+
+  const requireSession = (req: IncomingMessage): UserRecord => {
+    const user = getSessionUser(req);
+    if (!user) throw new HttpError(401, 'Authentication required.');
+    return user;
+  };
+
+  const issueSessionCookie = (res: ServerResponse, userId: string): void => {
+    const session = db.createSession(userId, config.sessionTtlMs);
+    res.setHeader('Set-Cookie', buildSessionCookie(config, session.token, config.sessionTtlMs / 1000));
+  };
 
   const server = http.createServer(async (req, res) => {
     setSecurityHeaders(res);
@@ -293,7 +334,237 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
         return;
       }
 
+      if (pathname === '/api/me') {
+        if (method !== 'GET') {
+          res.setHeader('Allow', 'GET');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        const user = getSessionUser(req);
+        if (!user) {
+          sendJson(res, 200, { authenticated: false });
+          return;
+        }
+        sendJson(res, 200, {
+          authenticated: true,
+          user: formatUser(user),
+          members: db.listUsers(),
+          passkeys: db.listPasskeys(user.id),
+        });
+        return;
+      }
+
+      // ---- Auth endpoints (rate limited) ----
+      if (pathname.startsWith('/auth/')) {
+        if (!authLimiter.allow(req)) {
+          sendJson(res, 429, { error: 'Too many requests. Please wait a minute and try again.' });
+          return;
+        }
+
+        if (pathname === '/auth/invite') {
+          if (method !== 'GET') {
+            res.setHeader('Allow', 'GET');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          const token = url.searchParams.get('token') ?? '';
+          const inspected = db.inspectInvite(token);
+          if (!inspected.valid) {
+            sendJson(res, 404, { error: 'Invite is invalid, used, or expired.', reason: inspected.reason });
+            return;
+          }
+          sendJson(res, 200, {
+            kind: inspected.kind,
+            targetPersonName: inspected.targetUser?.personName ?? null,
+            unclaimedPeople: inspected.unclaimedPeople,
+          });
+          return;
+        }
+
+        if (pathname === '/auth/register/options') {
+          if (method !== 'POST') {
+            res.setHeader('Allow', 'POST');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          checkSameOrigin(req, config);
+          checkJsonContentType(req);
+          const body = (await readJsonBody(req, 4096)) as Record<string, unknown>;
+          const inviteToken = typeof body.inviteToken === 'string' ? body.inviteToken.trim() : '';
+          const inspected = db.inspectInvite(inviteToken);
+          if (!inspected.valid) {
+            sendJson(res, 400, { error: 'Invite is invalid, used, or expired.', reason: inspected.reason });
+            return;
+          }
+
+          let personName: string;
+          let userId: string;
+          let excludeCredentialIds: string[] = [];
+
+          if (inspected.kind === 'join') {
+            const rawName = typeof body.personName === 'string' ? body.personName.trim() : '';
+            if (!rawName || rawName.length > MAX_PERSON_LEN) {
+              throw new HttpError(400, 'Please enter a runner name (1–40 characters).');
+            }
+            if (db.getUserByName(rawName)) {
+              sendJson(res, 409, { error: 'That runner name is already claimed by another member.' });
+              return;
+            }
+            personName = rawName;
+            userId = randomUUID();
+          } else {
+            personName = inspected.targetUser!.personName;
+            userId = inspected.targetUser!.id;
+            excludeCredentialIds = db.listPasskeys(userId).map((p) => p.credentialId);
+          }
+
+          const regOptions = await createRegistrationOptions(config, {
+            userId,
+            personName,
+            excludeCredentialIds,
+          });
+          const challengeId = db.createChallenge({
+            challenge: regOptions.challenge,
+            kind: 'register_invite',
+            inviteTokenHash: sha256Hex(inviteToken),
+            userId: inspected.kind === 'recovery' ? userId : null,
+            personName,
+            ttlMs: config.challengeTtlMs,
+          });
+          sendJson(res, 200, { challengeId, options: regOptions });
+          return;
+        }
+
+        if (pathname === '/auth/register/verify') {
+          if (method !== 'POST') {
+            res.setHeader('Allow', 'POST');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          checkSameOrigin(req, config);
+          checkJsonContentType(req);
+          const body = (await readJsonBody(req, 32 * 1024)) as Record<string, unknown>;
+          const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
+          const label = typeof body.label === 'string' ? body.label : 'Passkey';
+          const challenge = db.consumeChallenge(challengeId);
+          if (!challenge || challenge.kind !== 'register_invite' || !challenge.inviteTokenHash) {
+            throw new HttpError(400, 'Registration challenge expired or invalid.');
+          }
+          let verification;
+          try {
+            verification = await verifyRegistration(
+              config,
+              challenge.challenge,
+              body.response as RegistrationResponseJSON,
+            );
+          } catch {
+            throw new HttpError(400, 'Passkey verification failed.');
+          }
+          if (!verification.verified || !verification.registrationInfo) {
+            throw new HttpError(400, 'Passkey verification failed.');
+          }
+          const { credential } = verification.registrationInfo;
+          const completed = db.completeInviteRegistration({
+            inviteTokenHash: challenge.inviteTokenHash,
+            personName: challenge.personName,
+            credentialId: credential.id,
+            publicKey: credential.publicKey,
+            counter: credential.counter,
+            transports: credential.transports ?? [],
+            label,
+          });
+          if (!completed.ok) {
+            if (completed.reason === 'name_taken') {
+              sendJson(res, 409, { error: 'That runner name is already claimed.' });
+            } else {
+              sendJson(res, 400, { error: 'Could not complete registration.', reason: completed.reason });
+            }
+            return;
+          }
+          issueSessionCookie(res, completed.user.id);
+          sendJson(res, 200, { user: formatUser(completed.user) });
+          return;
+        }
+
+        if (pathname === '/auth/login/options') {
+          if (method !== 'POST') {
+            res.setHeader('Allow', 'POST');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          checkSameOrigin(req, config);
+          const authOptions = await createLoginOptions(config);
+          const challengeId = db.createChallenge({
+            challenge: authOptions.challenge,
+            kind: 'login',
+            ttlMs: config.challengeTtlMs,
+          });
+          sendJson(res, 200, { challengeId, options: authOptions });
+          return;
+        }
+
+        if (pathname === '/auth/login/verify') {
+          if (method !== 'POST') {
+            res.setHeader('Allow', 'POST');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          checkSameOrigin(req, config);
+          checkJsonContentType(req);
+          const body = (await readJsonBody(req, 32 * 1024)) as Record<string, unknown>;
+          const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
+          const challenge = db.consumeChallenge(challengeId);
+          if (!challenge || challenge.kind !== 'login') {
+            throw new HttpError(400, 'Login challenge expired or invalid.');
+          }
+          const response = body.response as AuthenticationResponseJSON | undefined;
+          if (!response || typeof response.id !== 'string') {
+            throw new HttpError(400, 'Missing passkey response.');
+          }
+          const passkey = db.getPasskeyByCredentialId(response.id);
+          if (!passkey) {
+            throw new HttpError(401, 'Unknown passkey.');
+          }
+          const user = db.getUserById(passkey.userId);
+          if (!user) {
+            throw new HttpError(401, 'Account not found.');
+          }
+          let verification;
+          try {
+            verification = await verifyLogin(config, challenge.challenge, passkey, response);
+          } catch {
+            throw new HttpError(401, 'Passkey verification failed.');
+          }
+          if (!verification.verified) {
+            throw new HttpError(401, 'Passkey verification failed.');
+          }
+          db.updatePasskeyCounter(passkey.credentialId, verification.authenticationInfo.newCounter);
+          issueSessionCookie(res, user.id);
+          sendJson(res, 200, { user: formatUser(user) });
+          return;
+        }
+
+        if (pathname === '/auth/logout') {
+          if (method !== 'POST') {
+            res.setHeader('Allow', 'POST');
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+          checkSameOrigin(req, config);
+          const token = parseCookie(req.headers.cookie, config.sessionCookieName);
+          db.deleteSession(token);
+          res.setHeader('Set-Cookie', buildClearSessionCookie(config));
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+
+        sendJson(res, 404, { error: 'Not found.' });
+        return;
+      }
+
+      // ---- Authenticated /api/* endpoints ----
       if (pathname === '/api/state') {
+        const user = requireSession(req);
         if (method === 'GET') {
           sendJson(res, 200, db.getState());
           return;
@@ -303,11 +574,15 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
           checkJsonContentType(req);
           const body = await readJsonBody(req, config.maxBodyBytes);
           const payload = validateStatePayload(body);
-          const result = db.saveState(payload.expectedRevision, {
-            courses: payload.courses,
-            people: payload.people,
-            log: payload.log,
-          });
+          const result = db.saveState(
+            payload.expectedRevision,
+            {
+              courses: payload.courses,
+              people: payload.people,
+              log: payload.log,
+            },
+            user.personName,
+          );
           if (!result.ok) {
             sendJson(res, 409, { error: 'conflict', revision: result.currentRevision });
             return;
@@ -321,6 +596,7 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
       }
 
       if (pathname === '/api/snapshots') {
+        requireSession(req);
         if (method !== 'GET') {
           res.setHeader('Allow', 'GET');
           sendJson(res, 405, { error: 'Method not allowed.' });
@@ -332,6 +608,7 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
 
       const restoreMatch = pathname.match(/^\/api\/snapshots\/(\d+)\/restore$/);
       if (restoreMatch) {
+        const user = requireSession(req);
         if (method !== 'POST') {
           res.setHeader('Allow', 'POST');
           sendJson(res, 405, { error: 'Method not allowed.' });
@@ -349,7 +626,7 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
         ) {
           throw new HttpError(400, 'expectedRevision must be a non-negative integer.');
         }
-        const result = db.restoreSnapshot(snapshotId, expectedRevision);
+        const result = db.restoreSnapshot(snapshotId, expectedRevision, user.personName);
         if (!result.ok) {
           if (result.reason === 'not_found') {
             sendJson(res, 404, { error: 'Snapshot not found.' });
@@ -362,7 +639,174 @@ export function createAppServer(config: ServerConfig, db: StateDb): http.Server 
         return;
       }
 
-      if (pathname.startsWith('/api/') || pathname === '/api' || pathname.startsWith('/auth/') || pathname === '/auth') {
+      if (pathname === '/api/invites') {
+        const user = requireSession(req);
+        if (method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        const invite = db.createInvite({
+          kind: 'join',
+          createdByUserId: user.id,
+          ttlMs: config.inviteTtlMs,
+        });
+        sendJson(res, 200, {
+          url: `${config.origin}/?invite=${invite.token}`,
+          token: invite.token,
+          expiresAt: invite.expiresAt,
+        });
+        return;
+      }
+
+      const recoveryMatch = pathname.match(/^\/api\/members\/([^/]+)\/recovery$/);
+      if (recoveryMatch) {
+        const user = requireSession(req);
+        if (method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        const targetId = decodeURIComponent(recoveryMatch[1]);
+        const target = db.getUserById(targetId);
+        if (!target) {
+          sendJson(res, 404, { error: 'Member not found.' });
+          return;
+        }
+        const invite = db.createInvite({
+          kind: 'recovery',
+          targetUserId: target.id,
+          createdByUserId: user.id,
+          ttlMs: config.inviteTtlMs,
+        });
+        sendJson(res, 200, {
+          url: `${config.origin}/?invite=${invite.token}`,
+          token: invite.token,
+          expiresAt: invite.expiresAt,
+          personName: target.personName,
+        });
+        return;
+      }
+
+      const memberMatch = pathname.match(/^\/api\/members\/([^/]+)$/);
+      if (memberMatch) {
+        const user = requireSession(req);
+        if (method !== 'DELETE') {
+          res.setHeader('Allow', 'DELETE');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        const targetId = decodeURIComponent(memberMatch[1]);
+        if (targetId === user.id) {
+          throw new HttpError(400, 'You cannot remove your own account.');
+        }
+        const deleted = db.deleteUser(targetId);
+        if (!deleted) {
+          sendJson(res, 404, { error: 'Member not found.' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, members: db.listUsers() });
+        return;
+      }
+
+      if (pathname === '/api/passkeys/options') {
+        const user = requireSession(req);
+        if (method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        const existing = db.listPasskeys(user.id).map((p) => p.credentialId);
+        const regOptions = await createRegistrationOptions(config, {
+          userId: user.id,
+          personName: user.personName,
+          excludeCredentialIds: existing,
+        });
+        const challengeId = db.createChallenge({
+          challenge: regOptions.challenge,
+          kind: 'register_device',
+          userId: user.id,
+          personName: user.personName,
+          ttlMs: config.challengeTtlMs,
+        });
+        sendJson(res, 200, { challengeId, options: regOptions });
+        return;
+      }
+
+      if (pathname === '/api/passkeys/verify') {
+        const user = requireSession(req);
+        if (method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        checkJsonContentType(req);
+        const body = (await readJsonBody(req, 32 * 1024)) as Record<string, unknown>;
+        const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
+        const label = typeof body.label === 'string' ? body.label : 'Passkey';
+        const challenge = db.consumeChallenge(challengeId);
+        if (!challenge || challenge.kind !== 'register_device' || challenge.userId !== user.id) {
+          throw new HttpError(400, 'Passkey registration challenge expired or invalid.');
+        }
+        let verification;
+        try {
+          verification = await verifyRegistration(
+            config,
+            challenge.challenge,
+            body.response as RegistrationResponseJSON,
+          );
+        } catch {
+          throw new HttpError(400, 'Passkey verification failed.');
+        }
+        if (!verification.verified || !verification.registrationInfo) {
+          throw new HttpError(400, 'Passkey verification failed.');
+        }
+        const { credential } = verification.registrationInfo;
+        const added = db.addPasskey({
+          userId: user.id,
+          credentialId: credential.id,
+          publicKey: credential.publicKey,
+          counter: credential.counter,
+          transports: credential.transports ?? [],
+          label,
+        });
+        if (!added) {
+          sendJson(res, 409, { error: 'That passkey is already registered.' });
+          return;
+        }
+        sendJson(res, 200, { passkeys: db.listPasskeys(user.id) });
+        return;
+      }
+
+      const passkeyMatch = pathname.match(/^\/api\/passkeys\/([^/]+)$/);
+      if (passkeyMatch) {
+        const user = requireSession(req);
+        if (method !== 'DELETE') {
+          res.setHeader('Allow', 'DELETE');
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        checkSameOrigin(req, config);
+        const credentialId = decodeURIComponent(passkeyMatch[1]);
+        const result = db.deletePasskey(user.id, credentialId);
+        if (result === 'not_found') {
+          sendJson(res, 404, { error: 'Passkey not found.' });
+          return;
+        }
+        if (result === 'last_passkey') {
+          sendJson(res, 400, { error: 'Cannot remove your last passkey.' });
+          return;
+        }
+        sendJson(res, 200, { passkeys: db.listPasskeys(user.id) });
+        return;
+      }
+
+      if (pathname.startsWith('/api/') || pathname === '/api' || pathname === '/auth') {
         sendJson(res, 404, { error: 'Not found.' });
         return;
       }

@@ -10,9 +10,8 @@ services:
       # Required: exact public origin browsers use to reach this instance (root domain/subdomain only).
       # Phones require https:// for WebAuthn passkeys, Service Workers, and Secure cookies.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
-      # Temporary dev flag required until passkey authentication (plan 085) is enabled.
-      # Do NOT expose an unauthenticated instance to the public internet.
-      ALLOW_UNAUTHENTICATED_DEV: ${ALLOW_UNAUTHENTICATED_DEV:-true}
+      # Optional: fixed token for the first-boot invite link (otherwise a random token is generated and printed to logs).
+      # BOOTSTRAP_INVITE: ${BOOTSTRAP_INVITE:-}
     volumes:
       - rb_data:/data
     read_only: true

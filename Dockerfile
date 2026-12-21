@@ -12,6 +12,11 @@ COPY server ./server
 ENV VITE_STORAGE_MODE=remote
 RUN npm run build && npm run build:server
 
+FROM node:24.21.0-slim AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev
+
 FROM node:24.21.0-slim AS runtime
 WORKDIR /app
 
@@ -20,11 +25,10 @@ ENV PORT=8080
 ENV DATA_DIR=/data
 ENV DIST_DIR=/app/dist
 
-# Minimal package manifest so Node treats dist-server/*.js as ESM; zero runtime npm deps in Phase 1.
-RUN printf '{"type":"module"}\n' > /app/package.json \
-  && mkdir -p /data \
-  && chown -R node:node /app /data
+RUN mkdir -p /data && chown -R node:node /app /data
 
+COPY --from=prod-deps --chown=node:node /app/package.json ./package.json
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/dist-server ./dist-server
 

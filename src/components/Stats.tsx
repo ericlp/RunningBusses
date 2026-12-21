@@ -39,12 +39,28 @@ interface Props {
   categories: Category[];
   onAddPerson: (name: string) => void;
   onRemovePerson: (name: string) => void;
+  currentUserName?: string | null;
+  memberNames?: string[];
 }
 
 /** Overall progress, per-person totals, the latest completed courses, and the people list. */
-export function StatsPanel({ courses, lines, people, log, categories, onAddPerson, onRemovePerson }: Props) {
+export function StatsPanel({
+  courses,
+  lines,
+  people,
+  log,
+  categories,
+  onAddPerson,
+  onRemovePerson,
+  currentUserName,
+  memberNames,
+}: Props) {
   const p = useMemo(() => computeProgress(courses, lines, people, 5, categories), [courses, lines, people, categories]);
   const removable = useMemo(() => new Set(unusedPeople(people, courses)), [people, courses]);
+  const memberSet = useMemo(
+    () => (memberNames ? new Set(memberNames.map((n) => n.toLowerCase())) : null),
+    [memberNames],
+  );
   const [name, setName] = useState('');
   const submit = () => {
     if (!cleanName(name)) return;
@@ -84,17 +100,24 @@ export function StatsPanel({ courses, lines, people, log, categories, onAddPerso
       <h3>{t('stats.people')}</h3>
       {p.people.length === 0 && <p className="muted">{t('stats.peopleEmpty')}</p>}
       <ul className="stat-rows">
-        {p.people.map((x) => (
-          <li className="stat-row person" key={x.name}>
-            <span className="stat-name">{x.name}</span>
-            <span>{tn('stats.personRow', x.courses, { dist: formatDistance(x.distanceM) })}</span>
-            {removable.has(x.name) && (
-              <button className="chip" onClick={() => onRemovePerson(x.name)} aria-label={t('stats.removePerson', { name: x.name })}>
-                ×
-              </button>
-            )}
-          </li>
-        ))}
+        {p.people.map((x) => {
+          const isMe = Boolean(currentUserName && x.name.toLowerCase() === currentUserName.toLowerCase());
+          const isGuest = Boolean(memberSet && !memberSet.has(x.name.toLowerCase()));
+          return (
+            <li className="stat-row person" key={x.name} style={isMe ? { fontWeight: 600 } : undefined}>
+              <span className="stat-name">
+                {x.name}
+                {isMe ? ` (${t('group.you')})` : isGuest ? ` · ${t('group.guest')}` : ''}
+              </span>
+              <span>{tn('stats.personRow', x.courses, { dist: formatDistance(x.distanceM) })}</span>
+              {removable.has(x.name) && (
+                <button className="chip" onClick={() => onRemovePerson(x.name)} aria-label={t('stats.removePerson', { name: x.name })}>
+                  ×
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <div className="field person-add">
         <input

@@ -63,6 +63,13 @@ export class ServerUnreachableError extends Error {
   }
 }
 
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('Authentication required.');
+    this.name = 'AuthRequiredError';
+  }
+}
+
 function normalizeSharedState(raw: unknown): SharedUserState {
   const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
@@ -161,6 +168,7 @@ export class RemoteUserStore implements UserStoreApi {
 
   private async fetchSharedState(): Promise<{ revision: number; state: SharedUserState }> {
     const res = await this.request('/api/state');
+    if (res.status === 401) throw new AuthRequiredError();
     if (!res.ok) throw new ServerUnreachableError(`Server responded with ${res.status}`);
     const body = (await res.json()) as Record<string, unknown>;
     if (typeof body.revision !== 'number' || !Number.isInteger(body.revision) || body.revision < 0) {
@@ -227,6 +235,7 @@ export class RemoteUserStore implements UserStoreApi {
         }),
       });
 
+      if (res.status === 401) throw new AuthRequiredError();
       if (res.status === 409) {
         this.conflicted = true;
         throw new WriteConflict();
@@ -251,6 +260,7 @@ export class RemoteUserStore implements UserStoreApi {
 
   async listSnapshots(): Promise<StateSnapshotSummary[]> {
     const res = await this.request('/api/snapshots');
+    if (res.status === 401) throw new AuthRequiredError();
     if (!res.ok) throw new ServerUnreachableError(`Server responded with ${res.status}`);
     const body = (await res.json()) as { snapshots?: StateSnapshotSummary[] };
     return Array.isArray(body.snapshots) ? body.snapshots : [];
@@ -264,6 +274,7 @@ export class RemoteUserStore implements UserStoreApi {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ expectedRevision: this.revision }),
       });
+      if (res.status === 401) throw new AuthRequiredError();
       if (res.status === 409) {
         this.conflicted = true;
         throw new WriteConflict();

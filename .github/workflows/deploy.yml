@@ -31,10 +31,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run check
-      - name: Verify remote-mode and server builds
+      - name: Verify remote-mode, server build, and hosted passkey E2E
         run: |
-          VITE_STORAGE_MODE=remote npx vite build --outDir dist-remote
           npm run build:server
+          npm run e2e:hosted
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -10,6 +10,14 @@ const server = createAppServer(config, db);
 
 server.listen(config.port, config.host, () => {
   console.log(`RunningBusses server listening on http://${config.host}:${config.port} (${config.origin})`);
+  const bootstrap = db.ensureBootstrapInvite(config.inviteTtlMs, config.bootstrapInvite);
+  if (bootstrap) {
+    console.log('');
+    console.log('No members registered yet. Open this one-time invite link to register the first passkey:');
+    console.log(`  ${config.origin}/?invite=${bootstrap.token}`);
+    console.log(`  (expires ${bootstrap.expiresAt})`);
+    console.log('');
+  }
 });
 
 let shuttingDown = false;
