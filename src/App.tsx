@@ -7,7 +7,18 @@ import { sendShareLink } from './components/shareLink';
 import { CourseCard } from './components/CourseCard';
 import type { FileMessage } from './components/shareFile';
 import { loadDataset, type CategoryData, type DataState } from './data/dataset';
-import { DEFAULT_RADIUS_M, UserStore, WriteConflict, loadRadius, loadRecovery, saveRadius, type Draft } from './data/store';
+import {
+  DEFAULT_RADIUS_M,
+  STORAGE_MODE,
+  ServerUnreachableError,
+  WriteConflict,
+  createUserStore,
+  loadRadius,
+  saveRadius,
+  type Draft,
+  type StateSnapshotSummary,
+  type UserStoreApi,
+} from './data/store';
 import {
   courseStats,
   legEnd,
@@ -160,9 +171,13 @@ export function App() {
   const [progressCategories, setProgressCategories] = useState<Category[]>(loadProgressCategories);
   useEffect(() => saveProgressCategories(progressCategories), [progressCategories]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const userStore = useRef(new UserStore());
+  const userStore = useRef<UserStoreApi>(createUserStore());
   const persistedDraft = useRef<Draft | null>(null);
   const [writeConflict, setWriteConflict] = useState(false);
+  const [serverUnreachable, setServerUnreachable] = useState(false);
+  const [snapshots, setSnapshots] = useState<StateSnapshotSummary[] | null>(null);
+  const [snapshotsError, setSnapshotsError] = useState(false);
+  const [restoringSnapshot, setRestoringSnapshot] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [radiusM, setRadiusM] = useState(loadRadius);
   const [mode, setMode] = useState<Mode>(initialView.mode);
@@ -242,7 +257,7 @@ export function App() {
         if (!cancelled) setInitialResolved(true);
       })
       .catch((e) => setError(String(e.message ?? e)));
-    userStore.current.load()
+    const loadInitialUserState = () => userStore.current.load()
       .then(({ courses: c, draft: d, people: p, log: lg }) => {
         if (cancelled) return;
         persistedDraft.current = d;
@@ -252,11 +267,84 @@ export function App() {
         // an edit draft is only meaningful while its course still exists and is not completed
         const stale = d?.editingId && !c.some((x) => x.id === d.editingId && x.status !== 'Completed');
         setDraft(stale ? null : d);
+        setServerUnreachable(false);
         setReady(true);
       })
-      .catch(() => setToast(t('toast.loadCourses')));
+      .catch((err) => {
+        if (cancelled) return;
+        if (STORAGE_MODE === 'remote' && err instanceof ServerUnreachableError) {
+          setServerUnreachable(true);
+        } else {
+          setToast(t('toast.loadCourses'));
+        }
+      });
+    void loadInitialUserState();
     return () => { cancelled = true; unsubscribe?.(); };
   }, []);
+
+  const retryServerLoad = useCallback(() => {
+    void userStore.current.load()
+      .then(({ courses: c, draft: d, people: p, log: lg }) => {
+        persistedDraft.current = d;
+        setCourses(c);
+        setLog(lg);
+        setStoredPeople(p);
+        const stale = d?.editingId && !c.some((x) => x.id === d.editingId && x.status !== 'Completed');
+        setDraft(stale ? null : d);
+        setWriteConflict(false);
+        setServerUnreachable(false);
+        setReady(true);
+      })
+      .catch((err) => {
+        if (err instanceof ServerUnreachableError) setServerUnreachable(true);
+        else setToast(t('toast.loadCourses'));
+      });
+  }, []);
+
+  useEffect(() => {
+    if (STORAGE_MODE !== 'remote' || !ready) return;
+    const refreshFromServer = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (modeRef.current === 'build' || writeConflict || courseWrites > 0) return;
+      const store = userStore.current;
+      if (!store.refresh) return;
+      void store.refresh()
+        .then((next) => {
+          setServerUnreachable(false);
+          if (!next.changed) return;
+          coursesRef.current = next.courses;
+          setCourses(next.courses);
+          setStoredPeople(next.people);
+          setLog(next.log);
+          setDraft((prev) => (prev?.editingId && !next.courses.some((x) => x.id === prev.editingId && x.status !== 'Completed') ? null : prev));
+        })
+        .catch((err) => {
+          if (err instanceof ServerUnreachableError) setServerUnreachable(true);
+        });
+    };
+    const onVisibility = () => { if (document.visibilityState === 'visible') refreshFromServer(); };
+    window.addEventListener('focus', refreshFromServer);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', refreshFromServer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [ready, writeConflict, courseWrites]);
+
+  const loadSnapshots = useCallback(() => {
+    const store = userStore.current;
+    if (STORAGE_MODE !== 'remote' || !store.listSnapshots) return;
+    setSnapshotsError(false);
+    void store.listSnapshots()
+      .then((list) => setSnapshots(list))
+      .catch(() => setSnapshotsError(true));
+  }, []);
+
+  useEffect(() => {
+    if (showSettings && STORAGE_MODE === 'remote' && ready) {
+      loadSnapshots();
+    }
+  }, [showSettings, ready, loadSnapshots]);
 
   useEffect(() => {
     if (!loader || !ready || !initialResolved || offline) return;
@@ -275,7 +363,8 @@ export function App() {
     if (!r.changes.length) return;
     reconcileAttempt.current = { courses, dataset, retry: dataRetry };
     const updated = new Map(r.courses.map((c) => [c.id, c]));
-    void commit(courses.map((c) => updated.get(c.id) ?? c)).then((ok) => ok && setToast(tn('toast.updated', r.changes.length)));
+    void commit(courses.map((c) => updated.get(c.id) ?? c), undefined, { silentConflictReload: STORAGE_MODE === 'remote' })
+      .then((ok) => ok && setToast(tn('toast.updated', r.changes.length)));
   }, [ready, dataset, loader, initialResolved, offline, courses, courseWrites, dataRetry]);
 
   useEffect(() => {
@@ -319,7 +408,10 @@ export function App() {
   const people = useMemo(() => knownPeople(storedPeople, courses), [storedPeople, courses]);
   const reportSaveError = (error: unknown, key: Key = 'toast.save') => {
     if (error instanceof WriteConflict) setWriteConflict(true);
-    else setToast(t(key));
+    else if (STORAGE_MODE === 'remote' && error instanceof ServerUnreachableError) {
+      setServerUnreachable(true);
+      setToast(t('storage.serverUnreachable'));
+    } else setToast(t(key));
   };
   const addPersonName = async (name: string): Promise<string[]> => {
     const next = addPerson(people, name);
@@ -380,7 +472,7 @@ export function App() {
 
   const fitTo = (coords: [number, number][], topInset = 70) => setFit({ coords, seq: (fit?.seq ?? 0) + 1, topInset });
 
-  const commit = async (next: Course[], nextLog?: LogEntry[]): Promise<boolean> => {
+  const commit = async (next: Course[], nextLog?: LogEntry[], options?: { silentConflictReload?: boolean }): Promise<boolean> => {
     courseWriteVersion.current++;
     setCourseWrites((n) => n + 1);
     try {
@@ -390,8 +482,21 @@ export function App() {
       coursesRef.current = next;
       setCourses(next);
       if (nextLog) setLog(nextLog);
+      setServerUnreachable(false);
       return true;
     } catch (error) {
+      if (options?.silentConflictReload && error instanceof WriteConflict && userStore.current.refresh) {
+        try {
+          const fresh = await userStore.current.refresh();
+          coursesRef.current = fresh.courses;
+          setCourses(fresh.courses);
+          setStoredPeople(fresh.people);
+          setLog(fresh.log);
+        } catch (refreshError) {
+          reportSaveError(refreshError);
+        }
+        return false;
+      }
       reportSaveError(error);
       return false;
     } finally { setCourseWrites((n) => n - 1); }
@@ -867,10 +972,16 @@ export function App() {
       </header>
       {writeConflict && (
         <div className="write-conflict" role="alert">
-          <span>{t('storage.conflict')}</span>
+          <span>{t(STORAGE_MODE === 'remote' ? 'storage.remoteConflict' : 'storage.conflict')}</span>
           <button className="chip" onClick={() => {
             if (confirm(t('storage.reloadConfirm'))) location.reload();
           }}>{t('storage.reload')}</button>
+        </div>
+      )}
+      {serverUnreachable && !writeConflict && (
+        <div className="write-conflict" role="alert">
+          <span>{t('storage.serverUnreachable')}</span>
+          <button className="chip" onClick={retryServerLoad}>{t('load.retry')}</button>
         </div>
       )}
       <main className="main">
@@ -1494,7 +1605,59 @@ export function App() {
                   </button>
                 </div>
               </section>
-              <BackupSection courses={courses} people={people} log={log} radiusM={radiusM} feedVersion={dataset.feedVersion} incoming={incoming} onConsumed={() => setIncoming(null)} onImported={openImported} onApply={applyImport} loadRecoveryCourses={async () => (await loadRecovery())?.courses ?? null} />
+              <BackupSection courses={courses} people={people} log={log} radiusM={radiusM} feedVersion={dataset.feedVersion} incoming={incoming} onConsumed={() => setIncoming(null)} onImported={openImported} onApply={applyImport} loadRecoveryCourses={async () => (await userStore.current.loadRecovery())?.courses ?? null} />
+              {STORAGE_MODE === 'remote' && userStore.current.listSnapshots && (
+                <section className="settings-group" aria-label={t('snapshots.title')}>
+                  <h3>{t('snapshots.title')}</h3>
+                  <p className="muted">{t('snapshots.help')}</p>
+                  {snapshotsError ? (
+                    <p role="alert">{t('snapshots.loadError')}</p>
+                  ) : !snapshots || snapshots.length === 0 ? (
+                    <p className="muted">{t('snapshots.empty')}</p>
+                  ) : (
+                    <ul className="offline-list">
+                      {snapshots.map((snap) => {
+                        const date = snap.savedAt.replace('T', ' ').slice(0, 16);
+                        const label = snap.savedBy
+                          ? `${t('snapshots.row', { date, count: snap.courseCount })} · ${snap.savedBy}`
+                          : t('snapshots.row', { date, count: snap.courseCount });
+                        return (
+                          <li key={snap.id}>
+                            <span>{label}</span>
+                            <button
+                              className="chip"
+                              disabled={restoringSnapshot !== null}
+                              onClick={() => {
+                                if (!confirm(t('snapshots.confirm', { date }))) return;
+                                const restore = userStore.current.restoreSnapshot;
+                                if (!restore) return;
+                                setRestoringSnapshot(snap.id);
+                                void restore.call(userStore.current, snap.id)
+                                  .then((next) => {
+                                    coursesRef.current = next.courses;
+                                    setCourses(next.courses);
+                                    setStoredPeople(next.people);
+                                    setLog(next.log);
+                                    if (draft?.editingId && !next.courses.some((x) => x.id === draft.editingId && x.status !== 'Completed')) {
+                                      setDraft(null);
+                                    }
+                                    setSelectedCourseId(null);
+                                    setToast(t('snapshots.restored', { date }));
+                                    loadSnapshots();
+                                  })
+                                  .catch((err) => reportSaveError(err))
+                                  .finally(() => setRestoringSnapshot(null));
+                              }}
+                            >
+                              {t('snapshots.restore')}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              )}
               {loader && dataState && (
                 <section className="settings-group" aria-label={t('data.offlineTitle')}>
                   <h3>{t('data.offlineTitle')}</h3>

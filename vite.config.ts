@@ -5,5 +5,5 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: './',
   plugins: [react()],
-  test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'e2e/runner.test.mjs'] },
+  test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'server/**/*.test.ts', 'e2e/runner.test.mjs'] },
 });

@@ -146,6 +146,10 @@ Course details keep **Export GPX** available and show **Share GPX** beside it wh
 
 **Share image**, in course details or a line's course actions, prepares a 1080 × 1350 PNG in the app theme, including completed runners' names. Adjust the visible map preview first; capture uses only its loaded, visible tiles and embeds OSM attribution. Missing/unreadable tiles produce a labelled route-only image, including offline. Share or download the prepared PNG; changing the preview invalidates the old file.
 
+## Self-hosting
+
+To run a shared SQLite-backed instance for a running group via Docker (instead of the static GitHub Pages site), see [SELF_HOSTING.md](SELF_HOSTING.md) and [docker-compose.example.yml](docker-compose.example.yml).
+
 ## Plans
 
 Design and decisions are in [`plans/`](plans/PLAN.md), with one small plan per change.

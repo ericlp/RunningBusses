@@ -1,6 +1,6 @@
 # 084 – Storage adapter, SQLite server & Dockerfile
 
-Status: todo (Phase 1 of [083 – Self-hosted group edition](083-self-hosted-group-edition.md)).
+Status: done (Phase 1 of [083 – Self-hosted group edition](083-self-hosted-group-edition.md)).
 
 Goal: introduce a clean storage boundary in the frontend, a minimal Node 24 + SQLite server that persists shared group state with automatic snapshot history, and a single `Dockerfile` (plus GHCR image publishing) that anyone can run locally. Auth comes next in [085](085-passkey-auth-and-runner-accounts.md).
 

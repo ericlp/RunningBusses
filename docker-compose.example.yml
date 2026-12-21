@@ -1,0 +1,25 @@
+services:
+  runningbusses:
+    # Pull the prebuilt multi-arch image from GHCR (or replace with `build: .` to build locally).
+    image: ghcr.io/ericlp/runningbusses:latest
+    restart: unless-stopped
+    ports:
+      # Bind to localhost when behind a reverse proxy on the same host (Caddy, nginx, Tailscale, etc.).
+      - "127.0.0.1:8080:8080"
+    environment:
+      # Required: exact public origin browsers use to reach this instance (root domain/subdomain only).
+      # Phones require https:// for WebAuthn passkeys, Service Workers, and Secure cookies.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      # Temporary dev flag required until passkey authentication (plan 085) is enabled.
+      # Do NOT expose an unauthenticated instance to the public internet.
+      ALLOW_UNAUTHENTICATED_DEV: ${ALLOW_UNAUTHENTICATED_DEV:-true}
+    volumes:
+      - rb_data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  rb_data:

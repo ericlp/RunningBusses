@@ -1,0 +1,15 @@
+.git
+.github
+.cache
+.devcontainer
+.worktrees
+node_modules
+dist
+dist-server
+e2e
+plans
+scripts
+.env
+.env.*
+!.env.example
+*.log
