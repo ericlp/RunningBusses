@@ -116,6 +116,7 @@ describe('server HTTP + SQLite integration', () => {
       expect(await health.json()).toEqual({ ok: true });
       expect(health.headers.get('x-content-type-options')).toBe('nosniff');
       expect(health.headers.get('x-frame-options')).toBe('DENY');
+      expect(health.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
       expect(health.headers.get('content-security-policy')).toContain("default-src 'self'");
       expect(health.headers.get('content-security-policy')).toContain(
         "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
