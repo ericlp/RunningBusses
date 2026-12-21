@@ -194,6 +194,7 @@ export function App() {
   const [authStatus, setAuthStatus] = useState<'local' | 'loading' | 'authenticated' | 'unauthenticated' | 'unreachable'>(
     STORAGE_MODE === 'remote' ? 'loading' : 'local',
   );
+  const authBlocked = STORAGE_MODE === 'remote' && authStatus !== 'authenticated';
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authMembers, setAuthMembers] = useState<AuthMember[]>([]);
   const [authPasskeys, setAuthPasskeys] = useState<AuthPasskey[]>([]);
@@ -675,8 +676,8 @@ export function App() {
   };
   useEffect(() => {
     // first visit only; automated browsers skip it so tests are not blocked
-    if (dataset && !navigator.webdriver && !localStorage.getItem('rb.tour') && !syncPayload.current) setTour(true);
-  }, [dataset]);
+    if (dataset && !authBlocked && !navigator.webdriver && !localStorage.getItem('rb.tour') && !syncPayload.current) setTour(true);
+  }, [dataset, authBlocked]);
   useEffect(() => {
     // a shared link is only read; nothing is saved until the user confirms the import
     const payload = syncPayload.current;
@@ -1134,8 +1135,6 @@ export function App() {
     ? t('strip.editingCourse', { name: draft.name.trim() || courses.find((c) => c.id === draft.editingId)?.name || t('course.baseName') })
     : t('strip.newCourse');
 
-  const authBlocked = STORAGE_MODE === 'remote' && authStatus !== 'authenticated';
-
   return (
     <div className={`app${mode === 'build' ? ' mode-build' : ''}`}>
       <header className="topbar" onClick={() => showSettings && setShowSettings(false)}>
@@ -1169,7 +1168,7 @@ export function App() {
           </>
         )}
       </header>
-      {writeConflict && (
+      {!authBlocked && writeConflict && (
         <div className="write-conflict" role="alert">
           <span>{t(STORAGE_MODE === 'remote' ? 'storage.remoteConflict' : 'storage.conflict')}</span>
           <button className="chip" onClick={() => {
@@ -1177,7 +1176,7 @@ export function App() {
           }}>{t('storage.reload')}</button>
         </div>
       )}
-      {serverUnreachable && !writeConflict && (
+      {!authBlocked && serverUnreachable && !writeConflict && (
         <div className="write-conflict" role="alert">
           <span>{t('storage.serverUnreachable')}</span>
           <button className="chip" onClick={retryServerLoad}>{t('load.retry')}</button>
@@ -1195,7 +1194,9 @@ export function App() {
           </div>
         ) : STORAGE_MODE === 'remote' && authStatus === 'unauthenticated' ? (
           <AuthGate initialInviteToken={initialInviteToken.current} onAuthenticated={refreshAuthAndLoad} />
-        ) : error && !dataset ? (
+        ) : (
+          <>
+            {error && !dataset ? (
           <div className="status">
             <div>
               <p>{t('load.error')}</p>
@@ -1846,6 +1847,7 @@ export function App() {
                   onPasskeysChange={setAuthPasskeys}
                   onSignedOut={() => {
                     setShowSettings(false);
+                    setTour(false);
                     setAuthUser(null);
                     setAuthMembers([]);
                     setAuthPasskeys([]);
@@ -1932,6 +1934,8 @@ export function App() {
               <p className="muted">{t('settings.data', { version: dataset.feedVersion })} · {t('settings.dataDate', { date: dataset.generatedAt.slice(0, 10) })}</p>
             </div>
           </div>
+        )}
+          </>
         )}
       </main>
     </div>

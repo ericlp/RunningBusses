@@ -93,6 +93,10 @@ try {
 
   // ---- Context 1: Alice (first user via bootstrap invite) ----
   const ctx1 = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 800 } });
+  // Emulate a real user browser so first-visit tour auto-start is exercised
+  await ctx1.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  });
   const page1 = await ctx1.newPage();
   const errors1 = [];
   page1.on('pageerror', (e) => errors1.push(e.message));
@@ -101,27 +105,36 @@ try {
   );
   await attachVirtualAuthenticator(page1);
 
-  // 1. Unauthenticated gate
-  await page1.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  // 1. Unauthenticated gate (must not render the app sheet or auto-start the tour)
+  await page1.goto(baseUrl, { waitUntil: 'networkidle' });
   await page1.getByRole('button', { name: 'Sign in with passkey' }).waitFor({ state: 'visible' });
+  if ((await page1.locator('.tour').count()) > 0) {
+    throw new Error('Expected onboarding tour not to render on the sign-in screen');
+  }
+  if ((await page1.locator('.sheet').count()) > 0) {
+    throw new Error('Expected app sheet not to render on the sign-in screen');
+  }
 
   // 2. Redeem bootstrap invite and register Alice's passkey
   await page1.goto(`${baseUrl}/?invite=e2e-bootstrap-token`, { waitUntil: 'domcontentloaded' });
   await page1.getByLabel('Your runner name').fill('Alice');
   await page1.getByRole('button', { name: 'Register passkey' }).click();
 
-  // Dismiss tour if it appears and verify app loaded
+  // Verify app loaded and first-visit tour auto-starts only after signing in
   await page1.getByRole('button', { name: 'Settings' }).waitFor({ state: 'visible', timeout: 15000 });
   if (new URL(page1.url()).searchParams.has('invite')) {
     throw new Error('Expected ?invite= to be cleared from URL after registration');
   }
+  await page1.locator('.tour').waitFor({ state: 'visible', timeout: 5000 });
+  await page1.getByRole('button', { name: 'Skip' }).click();
+  await page1.locator('.tour').waitFor({ state: 'hidden' });
 
-  // 3. Reload preserves session
+  // 3. Reload preserves session and does not reopen the dismissed tour
   await page1.reload({ waitUntil: 'domcontentloaded' });
   await page1.getByRole('button', { name: 'Settings' }).waitFor({ state: 'visible', timeout: 15000 });
-  // Close tour if present
-  const skipTour = page1.getByRole('button', { name: 'Skip' });
-  if (await skipTour.isVisible().catch(() => false)) await skipTour.click();
+  if ((await page1.locator('.tour').count()) > 0) {
+    throw new Error('Expected dismissed tour not to reappear after reload');
+  }
 
   // 4. Open Settings, verify signed-in name, create invite for Bob
   await page1.getByRole('button', { name: 'Settings' }).click();
