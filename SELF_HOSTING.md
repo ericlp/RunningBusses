@@ -47,6 +47,25 @@ Browsers require a secure context (`https://`) for WebAuthn passkeys, `crypto.su
 
 **Important:** `PUBLIC_URL` must be a root domain or subdomain (no sub-path). Changing the domain later invalidates existing passkeys because WebAuthn binds passkeys to the hostname.
 
+## Deploying on Railway
+
+[Railway](https://railway.com) provides automatic HTTPS and a persistent volume with no reverse proxy to manage:
+
+1. **Create a service:**
+   - **From GitHub repo (recommended):** **New Project → Deploy from GitHub Repo** and select this repository. Railway detects `Dockerfile` automatically and redeploys on pushes (including monthly transit data updates).
+   - **Or from GHCR image:** **New Project → Deploy a Docker Image → `ghcr.io/ericlp/runningbusses:latest`** (ensure the package is public in GitHub Packages, or configure registry credentials).
+2. **Add a persistent volume:** under the service's **Volumes**, mount a volume at **`/data`**. Keep replicas set to `1` (SQLite uses a single local volume).
+3. **Generate a domain:** under **Settings → Networking**, click **Generate Domain** (or attach your custom domain before registering passkeys).
+4. **Set environment variables:**
+   - `PUBLIC_URL` = `https://${{RAILWAY_PUBLIC_DOMAIN}}` (or your exact custom `https://` origin).
+   - `RAILWAY_RUN_UID` = `0` if Railway mounts the `/data` volume owned by `root` and the non-root `node` user gets `EACCES` on first boot.
+   - `PORT` is injected automatically by Railway. Optionally set the **Healthcheck Path** to `/api/health`.
+5. **First sign-in:** open the service's **Deploy Logs** in Railway and copy the printed one-time `https://<your-domain>/?invite=...` link.
+6. **Lockout recovery on Railway:** run `railway ssh` and execute:
+   ```sh
+   node dist-server/cli.js recovery "Your Name"
+   ```
+
 ## Migrating from GitHub Pages
 
 To keep everyone's runner history linked cleanly to their accounts, follow this order:
