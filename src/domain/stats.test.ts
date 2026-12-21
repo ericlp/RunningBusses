@@ -63,9 +63,9 @@ describe('computeProgress', () => {
   it('totals per person, most distance first, including people with no runs', () => {
     const p = computeProgress([done, later, open], lines, ['Anna', 'Bo', 'Cy'], 5, CATEGORIES);
     expect(p.people).toEqual([
-      { name: 'Anna', courses: 2, distanceM: 9000 },
-      { name: 'Bo', courses: 1, distanceM: 5000 },
-      { name: 'Cy', courses: 0, distanceM: 0 },
+      { name: 'Anna', courses: 2, completedLines: 2, distanceM: 9000 },
+      { name: 'Bo', courses: 1, completedLines: 1, distanceM: 5000 },
+      { name: 'Cy', courses: 0, completedLines: 0, distanceM: 0 },
     ]);
   });
 
@@ -92,7 +92,7 @@ describe('computeProgress', () => {
     ];
     const p = computeProgress([c], lines);
     expect(p.runM).toBe(8000);
-    expect(p.people).toEqual([{ name: 'Cy', courses: 1, distanceM: 8000 }]);
+    expect(p.people).toEqual([{ name: 'Cy', courses: 1, completedLines: 2, distanceM: 8000 }]);
     expect(p.recent[0].distanceM).toBeCloseTo(courseStats(c.legs).totalM, 6);
     expect(p.recent[0].distanceM).toBeGreaterThan(9250);
   });
@@ -108,7 +108,7 @@ describe('computeProgress', () => {
     const p = computeProgress([c], lines);
     expect(p.total).toMatchObject({ lines: 3, doneLines: 1, doneM: 5000 });
     expect(p.runM).toBe(10500);
-    expect(p.people).toEqual([{ name: 'Cy', courses: 1, distanceM: 10500 }]);
+    expect(p.people).toEqual([{ name: 'Cy', courses: 1, completedLines: 2, distanceM: 10500 }]);
     expect(computeProgress([c], lines, [], 5, ['tram']).runM).toBe(0);
   });
 

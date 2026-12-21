@@ -1,5 +1,6 @@
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type Backup } from './backup';
-import type { Course, Leg } from './course';
+import { findSplitCandidate, sliceLineAtStop, type Course, type Leg } from './course';
+import { routeGeometryHash } from './elevation';
 import type { Line } from './types';
 import { cleanName, MAX_PERSON_NAME } from './stats';
 
@@ -24,7 +25,8 @@ export interface Shared {
 
 export type ShareResult = { ok: true; shared: Shared } | { ok: false; error: ShareError };
 
-type CompactLeg = ['l', string, 0 | 1] | ['m', string, string, number | null];
+type CompactPart = [1 | 2, string, number, number];
+type CompactLeg = ['l', string, 0 | 1] | ['l', string, 0 | 1, CompactPart] | ['m', string, string, number | null];
 type CompactCourse = [string, string, 0 | 1, string, string, string | null, CompactLeg[], string[]?];
 interface Compact {
   v: number;
@@ -43,7 +45,13 @@ export type PreparedResult = { ok: true; prepared: PreparedShare } | { ok: false
 const hasCompression = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
 
 function toCompact(course: Course): CompactCourse {
-  const legs = course.legs.map((l): CompactLeg => (l.kind === 'line' ? ['l', l.line.key, l.reversed ? 1 : 0] : ['m', l.id, l.label, l.lengthM]));
+  const legs = course.legs.map((l): CompactLeg => {
+    if (l.kind === 'manual') return ['m', l.id, l.label, l.lengthM];
+    if (l.part) {
+      return ['l', l.line.key, l.reversed ? 1 : 0, [l.part.half, l.part.splitStopName, l.part.splitStopCoord[0], l.part.splitStopCoord[1]]];
+    }
+    return ['l', l.line.key, l.reversed ? 1 : 0];
+  });
   const base: [string, string, 0 | 1, string, string, string | null, CompactLeg[]] = [course.id, course.name, course.status === 'Completed' ? 1 : 0, course.createdAt, course.updatedAt, course.completedAt, legs];
   return course.participants?.length ? [...base, course.participants] : base;
 }
@@ -93,17 +101,46 @@ export async function encodeShare(courses: Course[], feedVersion: string, partia
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-function rebuildLegs(legs: unknown, byKey: Map<string, Line>): Leg[] | 'missing' | 'invalid' {
+function validCompactPart(p: unknown): p is CompactPart {
+  return (
+    Array.isArray(p) &&
+    p.length === 4 &&
+    (p[0] === 1 || p[0] === 2) &&
+    isStr(p[1]) &&
+    p[1] !== '' &&
+    isFiniteNum(p[2]) &&
+    isFiniteNum(p[3]) &&
+    Math.abs(p[2]) <= 180 &&
+    Math.abs(p[3]) <= 90
+  );
+}
+
+function rebuildLegs(
+  legs: unknown,
+  byKey: Map<string, Line>,
+  parentHashes?: ReadonlyMap<string, string>,
+): Leg[] | 'missing' | 'invalid' {
   if (!Array.isArray(legs)) return 'invalid';
   const out: Leg[] = [];
   for (const l of legs) {
     if (!Array.isArray(l)) return 'invalid';
     if (l[0] === 'l') {
       if (!isStr(l[1]) || (l[2] !== 0 && l[2] !== 1)) return 'invalid';
+      if (l[3] !== undefined && !validCompactPart(l[3])) return 'invalid';
       const line = byKey.get(l[1]);
       if (!line) return 'missing';
-      out.push({ kind: 'line', line, reversed: l[2] === 1 });
+      if (l[3]) {
+        const [half, stopName, lon, lat] = l[3];
+        const candidate = findSplitCandidate(line, stopName, [lon, lat]);
+        if (!candidate) return 'missing';
+        const [h1, h2] = sliceLineAtStop(line, candidate, parentHashes?.get(line.key) ?? '');
+        const sliced = half === 1 ? h1 : h2;
+        out.push({ ...sliced, reversed: l[2] === 1 });
+      } else {
+        out.push({ kind: 'line', line, reversed: l[2] === 1 });
+      }
     } else if (l[0] === 'm') {
       if (!isStr(l[1]) || !isStr(l[2]) || (l[3] !== null && typeof l[3] !== 'number')) return 'invalid';
       out.push({ kind: 'manual', id: l[1], label: l[2], lengthM: l[3] });
@@ -133,6 +170,7 @@ export async function prepareShare(payload: string): Promise<PreparedResult> {
   if (d.v > SHARE_VERSION) return { ok: false, error: 'newerVersion' };
 
   const keys = new Set<string>();
+  const ownership = new Map<string, { full?: boolean; halves: Set<1 | 2>; stopName?: string }>();
   const ids = new Set<string>();
   for (const c of d.c) {
     if (!Array.isArray(c) || !isStr(c[0]) || !c[0] || ids.has(c[0]) || !isStr(c[1]) ||
@@ -143,7 +181,20 @@ export async function prepareShare(payload: string): Promise<PreparedResult> {
     for (const leg of c[6]) {
       if (!Array.isArray(leg)) return { ok: false, error: 'invalid' };
       if (leg[0] === 'l') {
-        if (!isStr(leg[1]) || (leg[2] !== 0 && leg[2] !== 1) || keys.has(leg[1])) return { ok: false, error: 'invalid' };
+        if (!isStr(leg[1]) || (leg[2] !== 0 && leg[2] !== 1)) return { ok: false, error: 'invalid' };
+        if (leg[3] !== undefined && !validCompactPart(leg[3])) return { ok: false, error: 'invalid' };
+        const entry = ownership.get(leg[1]) ?? { halves: new Set<1 | 2>() };
+        if (leg[3]) {
+          if (entry.full || entry.halves.has(leg[3][0]) || (entry.stopName && entry.stopName !== leg[3][1])) {
+            return { ok: false, error: 'invalid' };
+          }
+          entry.halves.add(leg[3][0]);
+          entry.stopName = leg[3][1];
+        } else {
+          if (entry.full || entry.halves.size > 0) return { ok: false, error: 'invalid' };
+          entry.full = true;
+        }
+        ownership.set(leg[1], entry);
         keys.add(leg[1]);
       } else if (leg[0] !== 'm' || !isStr(leg[1]) || !isStr(leg[2]) ||
           !(leg[3] === null || (typeof leg[3] === 'number' && Number.isFinite(leg[3]) && leg[3] >= 0))) return { ok: false, error: 'invalid' };
@@ -153,14 +204,19 @@ export async function prepareShare(payload: string): Promise<PreparedResult> {
   return { ok: true, prepared: { compact: d as Compact, keys: [...keys] } };
 }
 
-export function rebuildShare(prepared: PreparedShare, lines: Line[], now = new Date()): ShareResult {
+export function rebuildShare(
+  prepared: PreparedShare,
+  lines: Line[],
+  now = new Date(),
+  parentHashes?: ReadonlyMap<string, string>,
+): ShareResult {
   const d = prepared.compact;
   const byKey = new Map(lines.map((l) => [l.key, l]));
   const courses: Course[] = [];
   const skipped: string[] = [];
   for (const c of d.c) {
     if (!Array.isArray(c) || !isStr(c[0]) || !isStr(c[1]) || !isStr(c[3]) || !isStr(c[4]) || !(c[5] === null || isStr(c[5]))) return { ok: false, error: 'invalid' };
-    const legs = rebuildLegs(c[6], byKey);
+    const legs = rebuildLegs(c[6], byKey, parentHashes);
     if (legs === 'invalid') return { ok: false, error: 'invalid' };
     if (legs === 'missing') {
       skipped.push(c[1]);
@@ -177,7 +233,22 @@ export function rebuildShare(prepared: PreparedShare, lines: Line[], now = new D
 
 export async function decodeShare(payload: string, lines: Line[], now = new Date()): Promise<ShareResult> {
   const result = await prepareShare(payload);
-  return result.ok ? rebuildShare(result.prepared, lines, now) : result;
+  if (!result.ok) return result;
+  const splitKeys = new Set<string>();
+  for (const c of result.prepared.compact.c) {
+    for (const leg of c[6]) {
+      if (leg[0] === 'l' && leg[3]) splitKeys.add(leg[1]);
+    }
+  }
+  const parentHashes = new Map<string, string>();
+  if (splitKeys.size > 0) {
+    const byKey = new Map(lines.map((l) => [l.key, l]));
+    for (const key of splitKeys) {
+      const line = byKey.get(key);
+      if (line) parentHashes.set(key, await routeGeometryHash(line.coordinates));
+    }
+  }
+  return rebuildShare(result.prepared, lines, now, parentHashes);
 }
 
 export function shareUrl(payload: string, loc: Pick<Location, 'origin' | 'pathname'> = location): string {

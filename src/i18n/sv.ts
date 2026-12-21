@@ -205,6 +205,17 @@ export const sv = {
   'split.confirm': 'Dela',
   'split.cancel': 'Avbryt',
 
+  'splitRoute.button': 'Dela i 2 delar',
+  'splitRoute.title': 'Dela linje {label} i två delar',
+  'splitRoute.help': 'Välj en hållplats längs linjen. Två separata banor skapas så att du kan springa halvorna var för sig.',
+  'splitRoute.stop': 'Delningshållplats',
+  'splitRoute.preview': 'Del 1: {first} · Del 2: {second}',
+  'splitRoute.confirm': 'Skapa 2 banor',
+  'splitRoute.unsplit': 'Slå ihop igen',
+  'splitRoute.unsplitConfirm': 'Ta bort delningen av linje {label} och återställa den som hel linje?',
+  'splitRoute.partsDone': '{done}/{total} delar klara',
+  'splitRoute.noStops': 'Den här linjen har inga mellanhållplatser att dela vid.',
+
   'toast.loadCourses': 'Kunde inte läsa sparade banor. Ändringar sparas inte förrän det fungerar.',
   'toast.saveDraft': 'Kunde inte spara utkastet.',
   'storage.conflict': 'En annan flik ändrade sparade data eller utkastet. Den här fliken kan inte spara. Ditt utkast finns kvar här men är inte sparat. Stäng andra flikar innan du laddar om.',

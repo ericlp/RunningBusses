@@ -66,6 +66,8 @@ export interface CategoryProgress {
 export interface PersonProgress {
   name: string;
   courses: number;
+  /** Completed full lines (for split lines, counted only when the person ran both halves). */
+  completedLines: number;
   distanceM: number;
 }
 
@@ -114,14 +116,41 @@ export function computeProgress(courses: readonly Course[], lines: readonly Line
   // distance on included categories only: whole line legs, no gaps or manual legs
   const counted = new Map(done.map((c) => [c.id, c.legs.reduce((s, leg) => s + (leg.kind === 'line' && categories.includes(leg.line.category) ? leg.line.lengthM : 0), 0)]));
   const perPerson = new Map<string, PersonProgress>();
-  for (const p of people) perPerson.set(p.toLowerCase(), { name: p, courses: 0, distanceM: 0 });
+  const personLineFull = new Map<string, Set<string>>();
+  const personLineHalves = new Map<string, Map<string, Set<1 | 2>>>();
+  for (const p of people) perPerson.set(p.toLowerCase(), { name: p, courses: 0, completedLines: 0, distanceM: 0 });
   for (const c of done) {
     for (const p of c.participants ?? []) {
-      const row = perPerson.get(p.toLowerCase()) ?? { name: p, courses: 0, distanceM: 0 };
-      perPerson.set(p.toLowerCase(), row);
+      const pKey = p.toLowerCase();
+      const row = perPerson.get(pKey) ?? { name: p, courses: 0, completedLines: 0, distanceM: 0 };
+      perPerson.set(pKey, row);
       row.courses++;
       row.distanceM += counted.get(c.id) ?? 0;
+
+      const fullSet = personLineFull.get(pKey) ?? new Set<string>();
+      personLineFull.set(pKey, fullSet);
+      const halfMap = personLineHalves.get(pKey) ?? new Map<string, Set<1 | 2>>();
+      personLineHalves.set(pKey, halfMap);
+      for (const leg of c.legs) {
+        if (leg.kind !== 'line' || !categories.includes(leg.line.category)) continue;
+        if (!leg.part) {
+          fullSet.add(leg.line.key);
+        } else {
+          const halves = halfMap.get(leg.line.key) ?? new Set<1 | 2>();
+          halves.add(leg.part.half);
+          halfMap.set(leg.line.key, halves);
+        }
+      }
     }
+  }
+  for (const [pKey, row] of perPerson) {
+    const fullSet = personLineFull.get(pKey) ?? new Set<string>();
+    const halfMap = personLineHalves.get(pKey) ?? new Map<string, Set<1 | 2>>();
+    let linesDone = fullSet.size;
+    for (const [lineKey, halves] of halfMap) {
+      if (!fullSet.has(lineKey) && halves.has(1) && halves.has(2)) linesDone++;
+    }
+    row.completedLines = linesDone;
   }
 
   const recent = done

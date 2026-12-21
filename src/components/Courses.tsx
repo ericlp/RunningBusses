@@ -3,6 +3,7 @@ import {
   canRemoveLast,
   canSplitAt,
   courseStats,
+  defaultSplitCandidate,
   formatDistance,
   formatTotal,
   legLabel,
@@ -13,6 +14,7 @@ import {
   type Leg,
   type Option,
   type RouteInfo,
+  type SplitCandidate,
 } from '../domain/course';
 import { Icon } from './Icon';
 import { GpxActions } from './GpxActions';
@@ -28,12 +30,14 @@ import { ElevationPanel } from './ElevationPanel';
 import { RunnablePanel } from './RunnablePanel';
 import type { RunnableReview } from '../domain/runnable';
 
-export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, onMessage }: {
+export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, onSplitRoute, onUnsplitRoute, manifest, catalog, onElevationPosition, onRunnableOverlay, onViewRunnableOnMap, onMessage }: {
   line: Line;
   info: RouteInfo;
   onClose: () => void;
   onShareCourse?: () => void;
   onCourseCard?: () => void;
+  onSplitRoute?: () => void;
+  onUnsplitRoute?: () => void;
   manifest: CatalogManifest | null;
   catalog: Catalog | null;
   onElevationPosition: (point: [number, number] | null) => void;
@@ -66,7 +70,10 @@ export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, man
       </div>
       <div className="chips">
         <span className={`tag status-${info.status}`}>{routeStatusLabel(info.status)}</span>
-        {info.courseName && <span className="tag">{t('card.course', { name: info.courseName })}</span>}
+        {info.parts && (
+          <span className="tag">{t('splitRoute.partsDone', { done: info.parts.done, total: info.parts.total })}</span>
+        )}
+        {info.courseName && !info.parts && <span className="tag">{t('card.course', { name: info.courseName })}</span>}
         <span className="tag">{categoryLabel(line.category)}</span>
         {line.tags.map((tag) => (
           <span className="tag" key={tag}>
@@ -79,6 +86,16 @@ export function LineCard({ line, info, onClose, onShareCourse, onCourseCard, man
           <Icon name="navigate" />
           {t('courses.navigate')}
         </a>
+        {info.status === 'NotPlanned' && onSplitRoute && (
+          <button className="chip" onClick={onSplitRoute}>
+            {t('splitRoute.button')}
+          </button>
+        )}
+        {onUnsplitRoute && (
+          <button className="chip" onClick={onUnsplitRoute}>
+            {t('splitRoute.unsplit')}
+          </button>
+        )}
         {info.courseId && onShareCourse && (
           <button className="chip" onClick={onShareCourse}>
             <Icon name="share" />
@@ -492,6 +509,105 @@ export function SplitDialog({ first, second, name1, name2, onName1, onName2, onC
         <div className="actions">
           <button className="primary compact" onClick={onConfirm} disabled={saving || !name1.trim() || !name2.trim()}>
             {saving ? t('strip.saving') : t('split.confirm')}
+          </button>
+          <button className="chip" onClick={onCancel}>
+            {t('split.cancel')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SplitRouteDialogProps {
+  line: Line;
+  candidates: SplitCandidate[];
+  saving: boolean;
+  onConfirm: (candidate: SplitCandidate, name1: string, name2: string) => void;
+  onCancel: () => void;
+}
+
+/** Modal picker to split a single long line into two halves at an eligible intermediate bus stop. */
+export function SplitRouteDialog({ line, candidates, saving, onConfirm, onCancel }: SplitRouteDialogProps) {
+  const initial = defaultSplitCandidate(candidates, line.lengthM) ?? candidates[0];
+  const [selectedIdx, setSelectedIdx] = useState(initial ? initial.stopIndex : -1);
+  const [name1, setName1] = useState(() => `${lineLabel(line)} (1/2)`);
+  const [name2, setName2] = useState(() => `${lineLabel(line)} (2/2)`);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+
+  const active = candidates.find((c) => c.stopIndex === selectedIdx) ?? candidates[0];
+  if (!active) return null;
+
+  return (
+    <div className="modal-back" onClick={onCancel}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('splitRoute.title', { label: lineLabel(line) })}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-head">
+          <h2>{t('splitRoute.title', { label: lineLabel(line) })}</h2>
+          <button className="chip" aria-label={t('common.close')} onClick={onCancel}>
+            ×
+          </button>
+        </div>
+        <p className="muted">{t('splitRoute.help')}</p>
+        <div className="field">
+          <label htmlFor="rb-split-stop">{t('splitRoute.stop')}</label>
+          <select
+            id="rb-split-stop"
+            value={active.stopIndex}
+            onChange={(e) => setSelectedIdx(Number(e.target.value))}
+          >
+            {candidates.map((c) => (
+              <option key={c.stopIndex} value={c.stopIndex}>
+                {c.name} ({formatDistance(c.half1LengthM)} + {formatDistance(c.half2LengthM)})
+              </option>
+            ))}
+          </select>
+        </div>
+        <p>
+          <b>
+            {t('splitRoute.preview', {
+              first: formatDistance(active.half1LengthM),
+              second: formatDistance(active.half2LengthM),
+            })}
+          </b>
+        </p>
+        <div className="split-part">
+          <input
+            value={name1}
+            aria-label={t('split.nameAria', { label: t('split.part1') })}
+            onChange={(e) => setName1(e.target.value)}
+          />
+          <span className="muted">
+            {line.from} → {active.name} ({formatDistance(active.half1LengthM)})
+          </span>
+        </div>
+        <div className="split-part">
+          <input
+            value={name2}
+            aria-label={t('split.nameAria', { label: t('split.part2') })}
+            onChange={(e) => setName2(e.target.value)}
+          />
+          <span className="muted">
+            {active.name} → {line.to} ({formatDistance(active.half2LengthM)})
+          </span>
+        </div>
+        <div className="actions">
+          <button
+            className="primary compact"
+            disabled={saving || !name1.trim() || !name2.trim()}
+            onClick={() => onConfirm(active, name1.trim(), name2.trim())}
+          >
+            {saving ? t('strip.saving') : t('splitRoute.confirm')}
           </button>
           <button className="chip" onClick={onCancel}>
             {t('split.cancel')}

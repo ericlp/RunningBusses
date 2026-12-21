@@ -1,5 +1,5 @@
 import { contentHash, parseAsset } from './catalog';
-import { orientedCoordinates, type Course, type LineLeg } from './course';
+import { orientedCoordinates, splitCandidates, type Course, type LineLeg, type RoutePart, type SplitCandidate } from './course';
 import type { CourseElevation } from './elevation';
 import { haversineM, pathLengthM } from './geo';
 import { gpxFileName } from './gpx';
@@ -100,6 +100,13 @@ export async function lineIdentity(line: Pick<Line, 'key' | 'coordinates'>, reve
 }
 
 export async function routeIdentity(leg: LineLeg): Promise<RouteIdentity> {
+  if (leg.part?.parentGeometryHash) {
+    return {
+      key: leg.line.key,
+      geometryHash: leg.part.parentGeometryHash,
+      reversed: leg.reversed,
+    };
+  }
   return lineIdentity(leg.line, leg.reversed);
 }
 
@@ -340,6 +347,39 @@ export function stopCoverage(
   return { passed, total: indices.length, missed, waypoints };
 }
 
+/** Filters a line's split stop candidates to stops the runnable track passes within STOP_PASS_RADIUS_M. */
+export function eligibleSplitStops(line: Line, runnablePath?: Coordinates | null): SplitCandidate[] {
+  if (!runnablePath || runnablePath.length < 2) return splitCandidates(line);
+  return splitCandidates(line, (coord) => distanceToPathM(coord, runnablePath) <= STOP_PASS_RADIUS_M);
+}
+
+/** Slices a parent route's runnable track at the coordinate closest to part.splitStopCoord. */
+export function sliceRunnableTrack(
+  coordinates: Coordinates,
+  part: RoutePart,
+  reversed: boolean,
+  radiusM = STOP_PASS_RADIUS_M,
+): Coordinates | null {
+  if (coordinates.length < 2) return null;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < coordinates.length; i++) {
+    const d = coordinateDistanceM(coordinates[i], part.splitStopCoord);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  if (bestDist > radiusM) return null;
+  // Unreversed track runs canonical start -> end: half 1 is [0..cut], half 2 is [cut..end].
+  // Reversed track runs canonical end -> start: half 2 is [0..cut], half 1 is [cut..end].
+  const takeFirstSegment = (!reversed && part.half === 1) || (reversed && part.half === 2);
+  const sliced = takeFirstSegment
+    ? coordinates.slice(0, Math.max(2, bestIdx + 1))
+    : coordinates.slice(Math.min(coordinates.length - 2, bestIdx));
+  return sliced.length >= 2 ? sliced : null;
+}
+
 export async function reviewRunnable(
   course: Course,
   payloads: readonly RunnablePayload[],
@@ -359,7 +399,14 @@ export async function reviewRunnable(
     if (leg.line.category === 'ferry') return unavailable('ferry');
     if (!RUNNABLE_CATEGORIES.includes(leg.line.category)) return unavailable('coverage');
     const found = routes.get(identityKey(ids[i]!));
-    if (found) return toPrepared(found);
+    if (found) {
+      const prep = toPrepared(found);
+      if (prep.status === 'available' && leg.part) {
+        const sliced = sliceRunnableTrack(prep.coordinates, leg.part, leg.reversed);
+        return sliced ? { status: 'available', coordinates: sliced } : unavailable('matching');
+      }
+      return prep;
+    }
     return unavailable(payloads.some((p) => p.routes.some((r) => r.key === leg.line.key)) ? 'historical' : missing);
   });
 
@@ -416,9 +463,15 @@ export async function reviewRunnable(
     const to = paths[i + 1];
     let path: PreparedPath = unavailable('connection');
     if (from.status === 'available' && to.status === 'available') {
+      const fromLeg = course.legs[i];
+      const toLeg = course.legs[i + 1];
+      const fromEndsAtSplit = fromLeg.kind === 'line' && Boolean(fromLeg.part) &&
+        ((!fromLeg.reversed && fromLeg.part!.half === 1) || (fromLeg.reversed && fromLeg.part!.half === 2));
+      const toStartsAtSplit = toLeg.kind === 'line' && Boolean(toLeg.part) &&
+        ((!toLeg.reversed && toLeg.part!.half === 2) || (toLeg.reversed && toLeg.part!.half === 1));
       if (samePoint(from.coordinates.at(-1)!, to.coordinates[0])) {
         path = { status: 'available', coordinates: [from.coordinates.at(-1)!, to.coordinates[0]] };
-      } else {
+      } else if (!fromEndsAtSplit && !toStartsAtSplit) {
         const found = connectors.get(connectorKey(ids[i]!, ids[i + 1]!));
         path = found ? toPrepared(found) : path;
         if (

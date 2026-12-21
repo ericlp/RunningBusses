@@ -1,6 +1,6 @@
 # 086 – Split a long route into two parts
 
-Status: todo (independent of [083](083-self-hosted-group-edition.md); works in both static GitHub Pages and self-hosted modes).
+Status: done (independent of [083](083-self-hosted-group-edition.md); works in both static GitHub Pages and self-hosted modes).
 
 Goal: let a runner split a single long bus/tram route (for example a >20 km stombuss) into two shorter runnable halves so it can be planned and completed across two separate courses (e.g. ~10 km each while recovering from an injury).
 

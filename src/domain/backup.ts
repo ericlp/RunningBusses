@@ -1,4 +1,4 @@
-import type { Course, Leg } from './course';
+import { courseLegsConflict, legsConflict, type Course, type Leg, type LineLeg } from './course';
 import { isLogEntry, type LogEntry } from './log';
 import { addPerson, cleanName, MAX_PERSON_NAME } from './stats';
 
@@ -29,10 +29,23 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+function validPart(p: unknown): boolean {
+  if (!isObj(p)) return false;
+  if (p.half !== 1 && p.half !== 2) return false;
+  if (!isStr(p.parentGeometryHash) || !isStr(p.splitStopName) || !p.splitStopName) return false;
+  if (!Array.isArray(p.splitStopCoord) || p.splitStopCoord.length !== 2 ||
+      !isNum(p.splitStopCoord[0]) || !isNum(p.splitStopCoord[1]) ||
+      Math.abs(p.splitStopCoord[0]) > 180 || Math.abs(p.splitStopCoord[1]) > 90) return false;
+  if (!isNum(p.splitCoordIndex) || !Number.isInteger(p.splitCoordIndex) || p.splitCoordIndex < 1) return false;
+  if (!isNum(p.splitDistanceM) || p.splitDistanceM < 0) return false;
+  return true;
+}
+
 function validLeg(l: unknown): l is Leg {
   if (!isObj(l)) return false;
   if (l.kind === 'manual') return isStr(l.id) && isStr(l.label) && (l.lengthM === null || (isNum(l.lengthM) && l.lengthM >= 0));
   if (l.kind !== 'line' || typeof l.reversed !== 'boolean' || !isObj(l.line)) return false;
+  if (l.part !== undefined && !validPart(l.part)) return false;
   const n = l.line;
   if (!isStr(n.key) || !isStr(n.number) || !isStr(n.label) || !isStr(n.from) || !isStr(n.to)) return false;
   if (!isNum(n.lengthM) || n.lengthM < 0 || !Array.isArray(n.tags) || !Array.isArray(n.via)) return false;
@@ -75,14 +88,15 @@ export function parseBackup(text: string): ParseResult {
   if (data.version > BACKUP_VERSION) return { ok: false, error: 'newerVersion' };
   if (!Array.isArray(data.courses)) return { ok: false, error: 'invalid' };
   const ids = new Set<string>();
-  const keys = new Set<string>();
+  const seenLegs: LineLeg[] = [];
   for (const c of data.courses) {
     if (!validCourse(c)) return { ok: false, error: 'invalid', detail: isObj(c) && isStr(c.name) ? c.name : undefined };
     if (ids.has(c.id)) return { ok: false, error: 'invalid', detail: c.name };
     ids.add(c.id);
-    for (const k of lineKeys(c)) {
-      if (keys.has(k)) return { ok: false, error: 'invalid', detail: c.name };
-      keys.add(k);
+    for (const leg of c.legs) {
+      if (leg.kind !== 'line') continue;
+      if (seenLegs.some((other) => legsConflict(other, leg))) return { ok: false, error: 'invalid', detail: c.name };
+      seenLegs.push(leg);
     }
   }
   const radius = isNum(data.radiusM) && data.radiusM >= 50 && data.radiusM <= 5000 ? data.radiusM : 500;
@@ -141,8 +155,7 @@ export function mergeCourses(local: Course[], imported: Course[], choices: Recor
       }
       work = work.filter((x) => x.id !== c.id);
     }
-    const mine = new Set(lineKeys(c));
-    const clash = work.filter((x) => lineKeys(x).some((k) => mine.has(k)));
+    const clash = work.filter((x) => courseLegsConflict(x, c));
     if (clash.length) {
       const ch = choices[choiceKey('ownership', c.id)];
       if (!ch) {

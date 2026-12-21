@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type Fit, type MapLayer, type MapMarker, type Tone } from './components/MapView';
-import { RUNNABLE_ATTRIBUTION, type RunnableReview } from './domain/runnable';
-import { BuilderPanel, BuilderStrip, CourseList, LineCard, SplitDialog } from './components/Courses';
+import { RUNNABLE_ATTRIBUTION, eligibleSplitStops, identityKey, lineIdentity, type RunnableReview } from './domain/runnable';
+import { loadRunnableExtras } from './data/routeExtras';
+import { routeGeometryHash } from './domain/elevation';
+import { BuilderPanel, BuilderStrip, CourseList, LineCard, SplitDialog, SplitRouteDialog } from './components/Courses';
 import { StatsPanel } from './components/Stats';
 import { sendShareLink } from './components/shareLink';
 import { CourseCard } from './components/CourseCard';
@@ -36,10 +38,13 @@ import {
   nextOptions,
   orientedCoordinates,
   canReverse,
+  canUnsplitLine,
   removeFirst,
   removeLast,
   reverseLegs,
+  sliceLineAtStop,
   splitAt,
+  splitCandidates,
   routeInfo,
   routeStatuses,
   usedLineKeys,
@@ -48,6 +53,7 @@ import {
   type Leg,
   type Option,
   type RouteStatus,
+  type SplitCandidate,
 } from './domain/course';
 import { applyFilters, categoryLabel, facetAvailability, defaultFilters, formatKm, loadFilters, loadSort, saveFilters, saveSort, sameCategories, searchLines, SORT_KEYS, sortLines, statusFilterLabel, tagLabel, type Filters, type SortKey, type StatusFilter } from './domain/filter';
 import { badgeStyle } from './domain/color';
@@ -252,6 +258,7 @@ export function App() {
   const [completing, setCompleting] = useState<{ course: Course; date: string; participants: string[]; newName: string; editOnly: boolean } | null>(null);
   const [undo, setUndo] = useState<{ text: string; course: Course; entryId: string } | null>(null);
   const [split, setSplit] = useState<{ at: number; name1: string; name2: string } | null>(null);
+  const [splittingRoute, setSplittingRoute] = useState<{ line: Line; candidates: SplitCandidate[] } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -686,7 +693,16 @@ export function App() {
       try {
         const resolved = await loader.ensureKeys(parsed.prepared.keys);
         if (cancelled || syncPayload.current !== payload) return;
-        const r = rebuildShare(parsed.prepared, resolved.dataset.lines);
+        const parentHashes = new Map<string, string>();
+        for (const c of parsed.prepared.compact.c) {
+          for (const leg of c[6]) {
+            if (leg[0] === 'l' && leg[3] && !parentHashes.has(leg[1])) {
+              const line = resolved.dataset.lines.find((l) => l.key === leg[1]);
+              if (line) parentHashes.set(leg[1], await routeGeometryHash(line.coordinates));
+            }
+          }
+        }
+        const r = rebuildShare(parsed.prepared, resolved.dataset.lines, new Date(), parentHashes);
         syncPayload.current = null;
         if (r.ok) setIncoming({ shared: r.shared, error: null });
         else setIncoming({ shared: null, error: r.error });
@@ -787,6 +803,80 @@ export function App() {
   const openSplit = (at: number) => {
     const base = draft?.name.trim() || t('course.baseName');
     setSplit({ at, name1: `${base} 1`, name2: `${base} 2` });
+  };
+
+  const openSplitRoute = async (line: Line) => {
+    let runnablePath: [number, number][] | null = null;
+    if (dataState?.manifest && dataState?.catalog) {
+      try {
+        const res = await loadRunnableExtras(dataState.manifest, dataState.catalog, [line.category]);
+        const id = await lineIdentity(line, false);
+        const match = res.payloads.flatMap((p) => p.routes).find((r) => identityKey(r) === identityKey(id));
+        if (match?.status === 'available') runnablePath = match.coordinates;
+      } catch {
+        // Fall back to all intermediate stops when runnable sidecar is unavailable
+      }
+    }
+    const candidates = eligibleSplitStops(line, runnablePath);
+    if (candidates.length === 0) {
+      setToast(t('splitRoute.noStops'));
+      return;
+    }
+    setSplittingRoute({ line, candidates });
+  };
+
+  const confirmSplitRoute = async (candidate: SplitCandidate, name1: string, name2: string) => {
+    if (!splittingRoute) return;
+    setSaving(true);
+    try {
+      const parentHash = await routeGeometryHash(splittingRoute.line.coordinates);
+      const [leg1, leg2] = sliceLineAtStop(splittingRoute.line, candidate, parentHash);
+      const now = new Date().toISOString();
+      const c1: Course = {
+        id: crypto.randomUUID(),
+        name: name1,
+        status: 'NotCompleted',
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null,
+        legs: [leg1],
+      };
+      const c2: Course = {
+        id: crypto.randomUUID(),
+        name: name2,
+        status: 'NotCompleted',
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null,
+        legs: [leg2],
+      };
+      if (await commit([...courses, c1, c2])) {
+        setSplittingRoute(null);
+        setSelectedKey(null);
+        setMode('plan');
+        setSelectedCourseId(c1.id);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const unsplitRoute = async (line: Line) => {
+    if (!canUnsplitLine(line.key, courses)) return;
+    if (!confirm(t('splitRoute.unsplitConfirm', { label: lineLabel(line) }))) return;
+    const now = new Date().toISOString();
+    const next: Course[] = [];
+    for (const c of courses) {
+      if (!c.legs.some((l) => l.kind === 'line' && l.line.key === line.key && l.part)) {
+        next.push(c);
+        continue;
+      }
+      const remaining = c.legs.filter((l) => !(l.kind === 'line' && l.line.key === line.key && l.part));
+      if (remaining.some((l) => l.kind === 'line')) {
+        next.push({ ...c, legs: remaining, updatedAt: now });
+      }
+    }
+    await commit(next);
   };
 
   const confirmSplit = async () => {
@@ -1305,6 +1395,16 @@ export function App() {
           </div>
         )}
 
+        {splittingRoute && (
+          <SplitRouteDialog
+            line={splittingRoute.line}
+            candidates={splittingRoute.candidates}
+            saving={saving}
+            onConfirm={(cand, n1, n2) => void confirmSplitRoute(cand, n1, n2)}
+            onCancel={() => setSplittingRoute(null)}
+          />
+        )}
+
         {split && draft && (
           <SplitDialog
             first={splitAt(draft.legs, split.at)[0]}
@@ -1550,6 +1650,8 @@ export function App() {
                         if (c) void shareCourse(c);
                       }}
                       onCourseCard={() => setCardCourseId(routeInfo(selected.key, courses).courseId)}
+                      onSplitRoute={splitCandidates(selected).length > 0 ? () => void openSplitRoute(selected) : undefined}
+                      onUnsplitRoute={canUnsplitLine(selected.key, courses) ? () => void unsplitRoute(selected) : undefined}
                       manifest={dataState?.manifest ?? null}
                       catalog={dataState?.catalog ?? null}
                       onElevationPosition={showElevationPosition}

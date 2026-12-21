@@ -1,5 +1,5 @@
 import { pathLengthM } from './geo';
-import { courseStats, legEnd, legLengthM, legStart, orientedCoordinates, type Course, type Leg } from './course';
+import { courseStats, legEnd, legLengthM, legStart, orientedCoordinates, type Course, type Leg, type RoutePart } from './course';
 import type { Line } from './types';
 
 export interface ElevationSample {
@@ -265,6 +265,54 @@ export function elevationProfileId(routeKey: string, geometryHash: string): stri
   return `${routeKey}:${geometryHash}`;
 }
 
+function sampleAtDistance(samples: readonly ElevationSample[], targetM: number): ElevationSample {
+  for (let i = 0; i < samples.length; i++) {
+    if (samples[i].distanceM === targetM) return samples[i];
+    if (i > 0 && samples[i - 1].distanceM < targetM && samples[i].distanceM > targetM) {
+      const a = samples[i - 1];
+      const b = samples[i];
+      if (a.elevationM === null || b.elevationM === null) {
+        return { distanceM: targetM, elevationM: null, estimated: false };
+      }
+      const ratio = (targetM - a.distanceM) / (b.distanceM - a.distanceM);
+      return {
+        distanceM: targetM,
+        elevationM: a.elevationM + (b.elevationM - a.elevationM) * ratio,
+        estimated: a.estimated || b.estimated,
+      };
+    }
+  }
+  return { distanceM: targetM, elevationM: null, estimated: false };
+}
+
+/** Slices a parent route's elevation profile to Half 1 or Half 2, shifting distances to start at 0. */
+export function sliceElevationProfile(profile: ElevationProfile, part: RoutePart): ElevationProfile {
+  const cutM = Math.max(0, Math.min(profile.lengthM, part.splitDistanceM));
+  const startM = part.half === 1 ? 0 : cutM;
+  const endM = part.half === 1 ? cutM : profile.lengthM;
+  const lengthM = Math.max(1, endM - startM);
+
+  const raw: ElevationSample[] = [];
+  raw.push(sampleAtDistance(profile.samples, startM));
+  for (const s of profile.samples) {
+    if (s.distanceM > startM && s.distanceM < endM) raw.push(s);
+  }
+  raw.push(sampleAtDistance(profile.samples, endM));
+
+  const shifted = raw.map((s) => ({
+    ...s,
+    distanceM: Math.max(0, Math.min(lengthM, s.distanceM - startM)),
+  }));
+  shifted[0].distanceM = 0;
+  shifted[shifted.length - 1].distanceM = lengthM;
+
+  return {
+    ...profile,
+    lengthM,
+    samples: shifted,
+  };
+}
+
 export async function buildCourseElevation(course: Pick<Course, 'legs'>, profiles: ReadonlyMap<string, ElevationProfile>): Promise<CourseElevation> {
   const points: ElevationPoint[] = [];
   let offsetM = 0;
@@ -275,8 +323,9 @@ export async function buildCourseElevation(course: Pick<Course, 'legs'>, profile
       else offsetM += leg.lengthM;
     } else {
       appendGap(points, offsetM);
-      const geometryHash = await routeGeometryHash(leg.line.coordinates);
-      const profile = profiles.get(elevationProfileId(leg.line.key, geometryHash));
+      const geometryHash = leg.part?.parentGeometryHash || (await routeGeometryHash(leg.line.coordinates));
+      const rawProfile = profiles.get(elevationProfileId(leg.line.key, geometryHash));
+      const profile = rawProfile && leg.part ? sliceElevationProfile(rawProfile, leg.part) : rawProfile;
       if (profile && profile.routeKey === leg.line.key && profile.geometryHash === geometryHash) {
         const samples = smoothProfileSamples(orientedProfileSamples(profile, leg.reversed));
         for (const sample of samples) {

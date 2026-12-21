@@ -206,6 +206,17 @@ export const en: Dict = {
   'split.confirm': 'Split',
   'split.cancel': 'Cancel',
 
+  'splitRoute.button': 'Split into 2 parts',
+  'splitRoute.title': 'Split line {label} into two parts',
+  'splitRoute.help': 'Choose an intermediate stop along the route. Two separate courses will be created so you can run each half independently.',
+  'splitRoute.stop': 'Split stop',
+  'splitRoute.preview': 'Part 1: {first} · Part 2: {second}',
+  'splitRoute.confirm': 'Create 2 courses',
+  'splitRoute.unsplit': 'Unsplit',
+  'splitRoute.unsplitConfirm': 'Remove the split for line {label} and restore it as a full route?',
+  'splitRoute.partsDone': '{done}/{total} parts done',
+  'splitRoute.noStops': 'This route has no eligible intermediate stops to split at.',
+
   'toast.loadCourses': 'Could not read the saved courses. Changes will not be saved until this works.',
   'toast.saveDraft': 'Could not save the draft.',
   'storage.conflict': 'Another tab changed the saved data or draft. This tab cannot save. Your draft remains visible here but is not saved. Close other tabs before reloading.',

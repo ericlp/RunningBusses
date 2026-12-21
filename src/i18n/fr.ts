@@ -206,6 +206,17 @@ export const fr: Dict = {
   'split.confirm': 'Scinder',
   'split.cancel': 'Annuler',
 
+  'splitRoute.button': 'Diviser en 2 parties',
+  'splitRoute.title': 'Diviser la ligne {label} en deux parties',
+  'splitRoute.help': 'Choisissez un arrêt intermédiaire sur la ligne. Deux parcours distincts seront créés pour courir chaque moitié séparément.',
+  'splitRoute.stop': 'Arrêt de séparation',
+  'splitRoute.preview': 'Partie 1 : {first} · Partie 2 : {second}',
+  'splitRoute.confirm': 'Créer 2 parcours',
+  'splitRoute.unsplit': 'Réunir',
+  'splitRoute.unsplitConfirm': 'Supprimer la division de la ligne {label} et la rétablir en ligne complète ?',
+  'splitRoute.partsDone': '{done}/{total} parties faites',
+  'splitRoute.noStops': 'Cette ligne n’a aucun arrêt intermédiaire utilisable pour la diviser.',
+
   'toast.loadCourses': 'Impossible de lire les parcours enregistrés. Les modifications ne seront pas enregistrées tant que cela ne fonctionne pas.',
   'toast.saveDraft': 'Impossible d’enregistrer le brouillon.',
   'storage.conflict': 'Un autre onglet a modifié les données enregistrées ou le brouillon. Cet onglet ne peut plus enregistrer. Votre brouillon reste visible ici, mais n’est pas enregistré. Fermez les autres onglets avant de recharger.',
