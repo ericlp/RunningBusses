@@ -117,6 +117,12 @@ describe('server HTTP + SQLite integration', () => {
       expect(health.headers.get('x-content-type-options')).toBe('nosniff');
       expect(health.headers.get('x-frame-options')).toBe('DENY');
       expect(health.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(health.headers.get('content-security-policy')).toContain(
+        "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+      );
+      expect(health.headers.get('content-security-policy')).toContain(
+        "connect-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+      );
 
       // Unauthenticated requests are rejected with 401
       expect((await fetch(`${srv.baseUrl}/api/state`)).status).toBe(401);
