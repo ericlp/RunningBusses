@@ -1,7 +1,7 @@
 import type { Course } from '../domain/course';
 import type { CourseElevation } from '../domain/elevation';
 import { courseToGpx, gpxFileName } from '../domain/gpx';
-import { runnableFileName, runnableToGpx, type RunnableReview } from '../domain/runnable';
+import { runnableFileName, runnableTcxFileName, runnableToGpx, runnableToTcx, type RunnableReview } from '../domain/runnable';
 import { t } from '../i18n';
 
 export interface FileMessage {
@@ -14,6 +14,11 @@ export const makeGpxFile = (course: Course): File =>
 
 export const makeRunnableGpxFile = (course: Course, review: RunnableReview, elevation?: CourseElevation | null): File =>
   new File([runnableToGpx(course.name, review, elevation)], runnableFileName(course), { type: 'application/gpx+xml' });
+
+export const makeRunnableTcxFile = (course: Course, review: RunnableReview, elevation?: CourseElevation | null): File =>
+  new File([runnableToTcx(course.name, review, elevation)], runnableTcxFileName(course), {
+    type: 'application/vnd.garmin.tcx+xml',
+  });
 
 export function canShareFile(file: File): boolean {
   if (!navigator.share || !navigator.canShare) return false;

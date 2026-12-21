@@ -8,7 +8,14 @@ import type { Catalog, CatalogManifest, Line } from '../domain/types';
 import { t, tn } from '../i18n';
 import type { Key } from '../i18n/sv';
 import { Icon } from './Icon';
-import { canShareFile, downloadFile, makeRunnableGpxFile, sendShareFile, type FileMessage } from './shareFile';
+import {
+  canShareFile,
+  downloadFile,
+  makeRunnableGpxFile,
+  makeRunnableTcxFile,
+  sendShareFile,
+  type FileMessage,
+} from './shareFile';
 
 interface Props {
   course?: Course;
@@ -67,6 +74,15 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
     }
   }, [exportCourse, review, elevation]);
 
+  const tcxFile = useMemo(() => {
+    if (!review?.coordinates || !exportCourse) return null;
+    try {
+      return makeRunnableTcxFile(exportCourse, review, elevation);
+    } catch {
+      return null;
+    }
+  }, [exportCourse, review, elevation]);
+
   const previewCoords = useMemo(() => {
     if (!review) return null;
     if (review.coordinates) return review.coordinates;
@@ -75,6 +91,7 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
   }, [review]);
 
   const shareSupported = useMemo(() => (file ? canShareFile(file) : false), [file]);
+  const tcxShareSupported = useMemo(() => (tcxFile ? canShareFile(tcxFile) : false), [tcxFile]);
 
   const load = async () => {
     if (!manifest || !catalog) return;
@@ -231,6 +248,40 @@ export function RunnablePanel({ course, line, manifest, catalog, onOverlay, onVi
                     >
                       <Icon name="download" />
                       {t('runnable.download')}
+                    </button>
+                  )}
+                  {tcxFile && tcxShareSupported && (
+                    <button
+                      className="chip"
+                      disabled={sharing}
+                      onClick={() => {
+                        setSharing(true);
+                        void sendShareFile(tcxFile, name)
+                          .then((message) => {
+                            if (message) onMessage(message.text, message.tone);
+                          })
+                          .finally(() => setSharing(false));
+                      }}
+                    >
+                      <Icon name="share" />
+                      {t('runnable.shareTcx')}
+                    </button>
+                  )}
+                  {tcxFile && (
+                    <button
+                      className="chip"
+                      onClick={() => {
+                        try {
+                          downloadFile(tcxFile);
+                          onMessage(t('fileShare.downloadStarted'), 'info');
+                        } catch (err) {
+                          console.warn('Runnable TCX download failed:', err);
+                          onMessage(t('fileShare.downloadFailed'), 'error');
+                        }
+                      }}
+                    >
+                      <Icon name="download" />
+                      {t('runnable.downloadTcx')}
                     </button>
                   )}
                   {file && (

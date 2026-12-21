@@ -11,7 +11,9 @@ import {
   RUNNABLE_ATTRIBUTION,
   RUNNABLE_POLICY,
   runnableFileName,
+  runnableTcxFileName,
   runnableToGpx,
+  runnableToTcx,
   stopCoverage,
   type Coordinates,
   type RunnableConnector,
@@ -240,7 +242,7 @@ describe('deviation highlighting and course review', () => {
     expect(review.stopsPassed).toBe(2);
     expect(review.stopsTotal).toBe(3);
     expect(review.missedStops).toEqual(['Korsvägen']);
-    const gpx = runnableToGpx(line.label, review, {
+    const elevation = {
       points: [
         { distanceM: 0, courseDistanceM: 0, elevationM: 10, estimated: false },
         { distanceM: 200, courseDistanceM: 200, elevationM: 30, estimated: false },
@@ -255,12 +257,21 @@ describe('deviation highlighting and course review', () => {
         totalM: 200,
         incomplete: false,
       },
-    });
+    };
+    const gpx = runnableToGpx(line.label, review, elevation);
     expect(gpx).toContain('<type>running</type>');
-    expect(gpx).toContain('<wpt lat="57.700000" lon="11.970000"><name>Brunnsparken</name><desc>Line 59</desc></wpt>');
-    expect(gpx).toContain('<wpt lat="57.700000" lon="11.980000"><name>Liseberg</name><desc>Line 59</desc></wpt>');
+    expect(gpx).not.toContain('<wpt');
     expect(gpx).toContain('<ele>10.0</ele>');
     expect(gpx).toContain('<ele>30.0</ele>');
-    expect(gpx).not.toContain('Korsvägen');
+
+    const tcx = runnableToTcx(line.label, review, elevation);
+    expect(tcx).toContain('<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">');
+    expect(tcx).toContain('<AltitudeMeters>10.0</AltitudeMeters>');
+    expect(tcx).toContain('<AltitudeMeters>30.0</AltitudeMeters>');
+    expect(tcx).toContain('<CoursePoint><Name>Brunnsparken</Name><Time>2026-01-01T00:00:00.000Z</Time>');
+    expect(tcx).toContain('<PointType>Generic</PointType><Notes>Line 59</Notes></CoursePoint>');
+    expect(tcx).toContain('<CoursePoint><Name>Liseberg</Name>');
+    expect(tcx).not.toContain('Korsvägen');
+    expect(runnableTcxFileName(makeCourse([{ kind: 'line', line, reversed: false }]))).toBe('morning-run-runnable.tcx');
   });
 });

@@ -522,11 +522,6 @@ export function runnableToGpx(name: string, review: RunnableReview, elevation?: 
     throw new Error('Runnable export is incomplete');
   }
   const elevations = sampleRunnableElevations(review.coordinates, elevation);
-  const wpts = review.waypoints
-    .map(({ name: wptName, coord: [lon, lat], desc }) =>
-      `  <wpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"><name>${esc(wptName)}</name>${desc ? `<desc>${esc(desc)}</desc>` : ''}</wpt>`,
-    )
-    .join('\n');
   const points = review.coordinates
     .map(([lon, lat], i) => {
       const ele = elevations?.[i];
@@ -538,11 +533,83 @@ export function runnableToGpx(name: string, review: RunnableReview, elevation?: 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Do you wanna chase buses?" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(name)}</name><desc>${esc(`${RUNNABLE_ATTRIBUTION}. Mapped pedestrian access is not a safety guarantee; review before running.`)}</desc></metadata>
-${wpts ? `${wpts}\n` : ''}  <trk><name>${esc(name)}</name><type>running</type><trkseg>
+  <trk><name>${esc(name)}</name><type>running</type><trkseg>
 ${points}
   </trkseg></trk>
 </gpx>
 `;
 }
 
+const TCX_START_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+const TCX_PACE_M_PER_S = 1000 / 360; // nominal 6:00/km for synthetic monotonic timestamps
+
+export function runnableToTcx(name: string, review: RunnableReview, elevation?: CourseElevation | null): string {
+  if (!review.coordinates || review.coordinates.length < 2 || review.parts.some((p) => p.path.status !== 'available')) {
+    throw new Error('Runnable export is incomplete');
+  }
+  const coords = review.coordinates;
+  const elevations = sampleRunnableElevations(coords, elevation);
+  const distances: number[] = [0];
+  for (let i = 1; i < coords.length; i++) {
+    distances.push(distances[i - 1] + coordinateDistanceM(coords[i - 1], coords[i]));
+  }
+  const totalDistanceM = distances[distances.length - 1];
+  const times: string[] = distances.map((d) => new Date(TCX_START_MS + Math.round((d / TCX_PACE_M_PER_S) * 1000)).toISOString());
+  const totalTimeSec = Math.max(1, Math.round(totalDistanceM / TCX_PACE_M_PER_S));
+
+  const trackpoints = coords
+    .map(([lon, lat], i) => {
+      const ele = elevations?.[i];
+      const alt = ele != null ? `<AltitudeMeters>${ele.toFixed(1)}</AltitudeMeters>` : '';
+      return `          <Trackpoint><Time>${times[i]}</Time><Position><LatitudeDegrees>${lat.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${lon.toFixed(6)}</LongitudeDegrees></Position>${alt}<DistanceMeters>${distances[i].toFixed(1)}</DistanceMeters></Trackpoint>`;
+    })
+    .join('\n');
+
+  let cursor = 0;
+  const coursePoints = review.waypoints
+    .map(({ name: wptName, coord, desc }) => {
+      let bestIdx = cursor;
+      let bestDist = Infinity;
+      for (let i = cursor; i < coords.length; i++) {
+        const d = coordinateDistanceM(coords[i], coord);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+          if (d < 1) break;
+        }
+      }
+      cursor = bestIdx;
+      const [lon, lat] = coords[bestIdx];
+      const notes = desc ? `<Notes>${esc(desc)}</Notes>` : '';
+      return `      <CoursePoint><Name>${esc(wptName)}</Name><Time>${times[bestIdx]}</Time><Position><LatitudeDegrees>${lat.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${lon.toFixed(6)}</LongitudeDegrees></Position><PointType>Generic</PointType>${notes}</CoursePoint>`;
+    })
+    .join('\n');
+
+  const [startLon, startLat] = coords[0];
+  const [endLon, endLat] = coords[coords.length - 1];
+  const courseName = name.trim() || 'Course';
+  const courseNotes = `${RUNNABLE_ATTRIBUTION}. Mapped pedestrian access is not a safety guarantee; review before running.`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Courses>
+    <Course>
+      <Name>${esc(courseName)}</Name>
+      <Lap>
+        <TotalTimeSeconds>${totalTimeSec}</TotalTimeSeconds>
+        <DistanceMeters>${totalDistanceM.toFixed(1)}</DistanceMeters>
+        <BeginPosition><LatitudeDegrees>${startLat.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${startLon.toFixed(6)}</LongitudeDegrees></BeginPosition>
+        <EndPosition><LatitudeDegrees>${endLat.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${endLon.toFixed(6)}</LongitudeDegrees></EndPosition>
+        <Intensity>Active</Intensity>
+      </Lap>
+      <Track>
+${trackpoints}
+      </Track>
+      <Notes>${esc(courseNotes)}</Notes>
+${coursePoints ? `${coursePoints}\n` : ''}    </Course>
+  </Courses>
+</TrainingCenterDatabase>
+`;
+}
+
 export const runnableFileName = (course: Course): string => gpxFileName(course).replace(/\.gpx$/, '-runnable.gpx');
+export const runnableTcxFileName = (course: Course): string => gpxFileName(course).replace(/\.gpx$/, '-runnable.tcx');

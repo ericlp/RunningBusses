@@ -56,9 +56,19 @@ try {
   const gpx = await readFile(await download.path(), 'utf8');
   assert.equal((gpx.match(/<trkseg>/g) ?? []).length, 1, 'exports a single continuous track segment');
   assert.match(gpx, /<type>running<\/type>/, 'marks GPX track as running');
-  assert.match(gpx, /<wpt[^>]*><name>Start<\/name>/, 'exports passed bus stops as GPX waypoints');
+  assert.doesNotMatch(gpx, /<wpt\b/, 'omits GPX waypoints so Garmin Connect does not create unnamed pins');
   assert.match(gpx, /11\.979800/, 'includes validated connector geometry');
   assert.match(gpx, /OpenStreetMap contributors, ODbL; routing by Valhalla/, 'includes GPX metadata attribution');
+
+  const [tcxDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Ladda ned löpbar TCX (Garmin)' }).click(),
+  ]);
+  assert.match(tcxDownload.suggestedFilename(), /-runnable\.tcx$/);
+  const tcx = await readFile(await tcxDownload.path(), 'utf8');
+  assert.match(tcx, /<TrainingCenterDatabase /, 'exports Garmin TCX format');
+  assert.match(tcx, /<CoursePoint><Name>Start<\/Name>/, 'exports passed bus stops as named TCX course points');
+  assert.match(tcx, /11\.979800/, 'includes validated connector geometry in TCX');
   assert.equal(await page.getByRole('link', { name: 'Redigera i gpx.studio' }).getAttribute('href'), 'https://gpx.studio/app');
 
   // Build a second course containing line 61 (marked unavailable: access) to verify blocked export
